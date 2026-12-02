@@ -1,0 +1,25 @@
+<main class="page">
+  <h1>Job Tracker</h1>
+
+  @if (error()) {
+    <p class="error">{{ error() }}</p>
+  }
+
+  <table>
+    <thead>
+      <tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th></tr>
+    </thead>
+    <tbody>
+      @for (a of applications(); track a.id) {
+        <tr>
+          <td>{{ a.company }}</td>
+          <td>{{ a.role }}</td>
+          <td>{{ a.status }}</td>
+          <td>{{ a.appliedOn ?? '-' }}</td>
+        </tr>
+      } @empty {
+        <tr><td colspan="4">No applications yet.</td></tr>
+      }
+    </tbody>
+  </table>
+</main>
