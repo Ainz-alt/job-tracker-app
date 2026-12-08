@@ -14,3 +14,13 @@ export interface JobApplication {
   createdAt: string;
   updatedAt: string;
 }
+
+export interface NewApplication {
+  company: string;
+  role: string;
+  status: ApplicationStatus;
+  jobUrl?: string;
+  location?: string;
+  appliedOn?: string;
+  notes?: string;
+}

@@ -1,6 +1,27 @@
 <main class="page">
   <h1>Job Tracker</h1>
 
+  <form class="card" (ngSubmit)="save()">
+    <div class="row">
+      <input name="company" placeholder="Company *" [(ngModel)]="form.company" />
+      <input name="role" placeholder="Role *" [(ngModel)]="form.role" />
+    </div>
+    <div class="row">
+      <select name="status" [(ngModel)]="form.status">
+        @for (s of statuses; track s) {
+          <option [value]="s">{{ s }}</option>
+        }
+      </select>
+      <input name="appliedOn" type="date" [(ngModel)]="form.appliedOn" />
+      <input name="location" placeholder="Location" [(ngModel)]="form.location" />
+    </div>
+    <div class="row">
+      <input name="jobUrl" placeholder="Job link" [(ngModel)]="form.jobUrl" />
+    </div>
+    <textarea name="notes" placeholder="Notes" [(ngModel)]="form.notes"></textarea>
+    <button type="submit">Add application</button>
+  </form>
+
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }

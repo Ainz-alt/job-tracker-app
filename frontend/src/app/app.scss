@@ -1,4 +1,5 @@
-.page { max-width: 800px; margin: 2rem auto; font-family: system-ui, sans-serif; }
-table { width: 100%; border-collapse: collapse; }
-th, td { text-align: left; padding: 0.6rem; border-bottom: 1px solid #ddd; }
-.error { color: #b00020; }
+.card { display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1.5rem; }
+.row { display: flex; gap: 0.6rem; }
+.row > * { flex: 1; }
+input, select, textarea { padding: 0.5rem; font: inherit; }
+button { padding: 0.6rem; font: inherit; cursor: pointer; }
