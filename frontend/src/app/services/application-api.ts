@@ -15,9 +15,17 @@ export class ApplicationApi {
     return this.http.post<JobApplication>(this.base, body);
   }
 
-    updateStatus(id: number, status: ApplicationStatus) {
+  updateStatus(id: number, status: ApplicationStatus) {
     return this.http.patch<JobApplication>(`${this.base}/${id}/status`, null, {
       params: { status },
     });
+  }
+
+  update(id: number, body: NewApplication) {
+    return this.http.put<JobApplication>(`${this.base}/${id}`, body);
+  }
+
+  delete(id: number) {
+    return this.http.delete<void>(`${this.base}/${id}`);
   }
 }

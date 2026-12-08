@@ -1,8 +1,8 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { ApplicationApi } from './services/application-api';
 import { ApplicationStatus, JobApplication } from './models/job-application';
-import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 
 @Component({
   selector: 'app-root',
@@ -18,36 +18,15 @@ export class App implements OnInit {
   ];
 
   applications = signal<JobApplication[]>([]);
+  error = signal('');
+  editingId = signal<number | null>(null);
 
-    columns = computed(() =>
+  columns = computed(() =>
     this.statuses.map((s) => ({
       status: s,
       items: this.applications().filter((a) => a.status === s),
     })),
   );
-
-   drop(event: CdkDragDrop<ApplicationStatus>) {
-    const app = event.item.data as JobApplication;
-    const newStatus = event.container.data;
-    if (app.status === newStatus) return;
-
-    const previous = app.status;
-    this.setStatus(app.id, newStatus); // update the screen right away
-    this.api.updateStatus(app.id, newStatus).subscribe({
-      error: () => {
-        this.setStatus(app.id, previous); // undo if the backend call fails
-        this.error.set('Could not update status.');
-      },
-    });
-  }
-
-  private setStatus(id: number, status: ApplicationStatus) {
-    this.applications.update((list) =>
-      list.map((a) => (a.id === id ? { ...a, status } : a)),
-    );
-  }
-
-  error = signal('');
 
   form = this.emptyForm();
 
@@ -66,8 +45,7 @@ export class App implements OnInit {
     }
     this.error.set('');
 
-    // empty strings become undefined, because the backend can't parse '' as a date
-    this.api.create({
+    const body = {
       company: f.company.trim(),
       role: f.role.trim(),
       status: f.status,
@@ -75,13 +53,73 @@ export class App implements OnInit {
       location: f.location || undefined,
       appliedOn: f.appliedOn || undefined,
       notes: f.notes || undefined,
-    }).subscribe({
-      next: (created) => {
-        this.applications.update((list) => [...list, created]);
-        this.form = this.emptyForm();
+    };
+
+    const id = this.editingId();
+    const request$ = id ? this.api.update(id, body) : this.api.create(body);
+
+    request$.subscribe({
+      next: (saved) => {
+        if (id) {
+          this.applications.update((list) => list.map((a) => (a.id === id ? saved : a)));
+        } else {
+          this.applications.update((list) => [...list, saved]);
+        }
+        this.cancelEdit();
       },
       error: () => this.error.set('Could not save the application.'),
     });
+  }
+
+  startEdit(a: JobApplication) {
+    this.editingId.set(a.id);
+    this.form = {
+      company: a.company,
+      role: a.role,
+      status: a.status,
+      jobUrl: a.jobUrl ?? '',
+      location: a.location ?? '',
+      appliedOn: a.appliedOn ?? '',
+      notes: a.notes ?? '',
+    };
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  cancelEdit() {
+    this.editingId.set(null);
+    this.form = this.emptyForm();
+  }
+
+  remove(a: JobApplication) {
+    if (!confirm(`Delete ${a.company} - ${a.role}?`)) return;
+    this.api.delete(a.id).subscribe({
+      next: () => {
+        this.applications.update((list) => list.filter((x) => x.id !== a.id));
+        if (this.editingId() === a.id) this.cancelEdit();
+      },
+      error: () => this.error.set('Could not delete the application.'),
+    });
+  }
+
+  drop(event: CdkDragDrop<ApplicationStatus>) {
+    const app = event.item.data as JobApplication;
+    const newStatus = event.container.data;
+    if (app.status === newStatus) return;
+
+    const previous = app.status;
+    this.setStatus(app.id, newStatus);
+    this.api.updateStatus(app.id, newStatus).subscribe({
+      error: () => {
+        this.setStatus(app.id, previous);
+        this.error.set('Could not update status.');
+      },
+    });
+  }
+
+  private setStatus(id: number, status: ApplicationStatus) {
+    this.applications.update((list) =>
+      list.map((a) => (a.id === id ? { ...a, status } : a)),
+    );
   }
 
   private emptyForm() {

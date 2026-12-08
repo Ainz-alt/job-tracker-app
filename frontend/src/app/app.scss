@@ -12,3 +12,6 @@ button { padding: 0.6rem; font: inherit; cursor: pointer; }
 .job span { font-size: 0.85rem; color: #555; }
 .cdk-drag-preview { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
 .cdk-drag-placeholder { opacity: 0.3; }
+
+.actions { display: flex; gap: 0.4rem; margin-top: 0.3rem; }
+.actions button { padding: 0.2rem 0.5rem; font-size: 0.75rem; }

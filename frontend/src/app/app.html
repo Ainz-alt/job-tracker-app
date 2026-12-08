@@ -19,33 +19,42 @@
       <input name="jobUrl" placeholder="Job link" [(ngModel)]="form.jobUrl" />
     </div>
     <textarea name="notes" placeholder="Notes" [(ngModel)]="form.notes"></textarea>
-    <button type="submit">Add application</button>
+    <div class="row">
+      <button type="submit">{{ editingId() ? 'Save changes' : 'Add application' }}</button>
+      @if (editingId()) {
+        <button type="button" (click)="cancelEdit()">Cancel</button>
+      }
+    </div>
   </form>
 
   @if (error()) {
     <p class="error">{{ error() }}</p>
   }
 
-<section class="board">
-  @for (col of columns(); track col.status) {
-    <div class="column">
-      <h2>{{ col.status }} <span>{{ col.items.length }}</span></h2>
-      <div
-        class="list"
-        cdkDropList
-        [id]="col.status"
-        [cdkDropListData]="col.status"
-        [cdkDropListConnectedTo]="statuses"
-        (cdkDropListDropped)="drop($event)"
-      >
-        @for (a of col.items; track a.id) {
-          <div class="job" cdkDrag [cdkDragData]="a">
-            <strong>{{ a.company }}</strong>
-            <span>{{ a.role }}</span>
-          </div>
-        }
+  <section class="board">
+    @for (col of columns(); track col.status) {
+      <div class="column">
+        <h2>{{ col.status }} <span>{{ col.items.length }}</span></h2>
+        <div
+          class="list"
+          cdkDropList
+          [id]="col.status"
+          [cdkDropListData]="col.status"
+          [cdkDropListConnectedTo]="statuses"
+          (cdkDropListDropped)="drop($event)"
+        >
+          @for (a of col.items; track a.id) {
+            <div class="job" cdkDrag [cdkDragData]="a">
+              <strong>{{ a.company }}</strong>
+              <span>{{ a.role }}</span>
+              <div class="actions">
+                <button type="button" (click)="startEdit(a)">Edit</button>
+                <button type="button" (click)="remove(a)">Delete</button>
+              </div>
+            </div>
+          }
+        </div>
       </div>
-    </div>
-  }
-</section>
+    }
+  </section>
 </main>
