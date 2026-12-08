@@ -1,11 +1,12 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApplicationApi } from './services/application-api';
 import { ApplicationStatus, JobApplication } from './models/job-application';
+import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule],
+  imports: [FormsModule, DragDropModule],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -17,6 +18,35 @@ export class App implements OnInit {
   ];
 
   applications = signal<JobApplication[]>([]);
+
+    columns = computed(() =>
+    this.statuses.map((s) => ({
+      status: s,
+      items: this.applications().filter((a) => a.status === s),
+    })),
+  );
+
+   drop(event: CdkDragDrop<ApplicationStatus>) {
+    const app = event.item.data as JobApplication;
+    const newStatus = event.container.data;
+    if (app.status === newStatus) return;
+
+    const previous = app.status;
+    this.setStatus(app.id, newStatus); // update the screen right away
+    this.api.updateStatus(app.id, newStatus).subscribe({
+      error: () => {
+        this.setStatus(app.id, previous); // undo if the backend call fails
+        this.error.set('Could not update status.');
+      },
+    });
+  }
+
+  private setStatus(id: number, status: ApplicationStatus) {
+    this.applications.update((list) =>
+      list.map((a) => (a.id === id ? { ...a, status } : a)),
+    );
+  }
+
   error = signal('');
 
   form = this.emptyForm();

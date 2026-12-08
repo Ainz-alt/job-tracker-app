@@ -26,21 +26,26 @@
     <p class="error">{{ error() }}</p>
   }
 
-  <table>
-    <thead>
-      <tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th></tr>
-    </thead>
-    <tbody>
-      @for (a of applications(); track a.id) {
-        <tr>
-          <td>{{ a.company }}</td>
-          <td>{{ a.role }}</td>
-          <td>{{ a.status }}</td>
-          <td>{{ a.appliedOn ?? '-' }}</td>
-        </tr>
-      } @empty {
-        <tr><td colspan="4">No applications yet.</td></tr>
-      }
-    </tbody>
-  </table>
+<section class="board">
+  @for (col of columns(); track col.status) {
+    <div class="column">
+      <h2>{{ col.status }} <span>{{ col.items.length }}</span></h2>
+      <div
+        class="list"
+        cdkDropList
+        [id]="col.status"
+        [cdkDropListData]="col.status"
+        [cdkDropListConnectedTo]="statuses"
+        (cdkDropListDropped)="drop($event)"
+      >
+        @for (a of col.items; track a.id) {
+          <div class="job" cdkDrag [cdkDragData]="a">
+            <strong>{{ a.company }}</strong>
+            <span>{{ a.role }}</span>
+          </div>
+        }
+      </div>
+    </div>
+  }
+</section>
 </main>

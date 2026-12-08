@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { JobApplication, NewApplication } from '../models/job-application';
+import { ApplicationStatus, JobApplication, NewApplication } from '../models/job-application';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationApi {
@@ -13,5 +13,11 @@ export class ApplicationApi {
 
   create(body: NewApplication) {
     return this.http.post<JobApplication>(this.base, body);
+  }
+
+    updateStatus(id: number, status: ApplicationStatus) {
+    return this.http.patch<JobApplication>(`${this.base}/${id}/status`, null, {
+      params: { status },
+    });
   }
 }
