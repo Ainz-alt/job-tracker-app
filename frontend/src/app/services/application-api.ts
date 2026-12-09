@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { ApplicationStatus, JobApplication, NewApplication } from '../models/job-application';
+import { ApplicationStatus, JobApplication, NewApplication, StatusHistoryEntry } from '../models/job-application';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationApi {
@@ -27,5 +27,9 @@ export class ApplicationApi {
 
   delete(id: number) {
     return this.http.delete<void>(`${this.base}/${id}`);
+  }
+
+  history(id: number) {
+    return this.http.get<StatusHistoryEntry[]>(`${this.base}/${id}/history`);
   }
 }

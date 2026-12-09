@@ -1,12 +1,15 @@
+import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { ApplicationApi } from './services/application-api';
-import { ApplicationStatus, JobApplication } from './models/job-application';
+import {
+  ApplicationStatus, JobApplication, StatusHistoryEntry,
+} from './models/job-application';
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule],
+  imports: [FormsModule, DragDropModule, DatePipe],
   templateUrl: './app.html',
   styleUrl: './app.scss',
 })
@@ -20,6 +23,9 @@ export class App implements OnInit {
   applications = signal<JobApplication[]>([]);
   error = signal('');
   editingId = signal<number | null>(null);
+
+  historyFor = signal<JobApplication | null>(null);
+  history = signal<StatusHistoryEntry[]>([]);
 
   columns = computed(() =>
     this.statuses.map((s) => ({
@@ -65,6 +71,7 @@ export class App implements OnInit {
         } else {
           this.applications.update((list) => [...list, saved]);
         }
+        this.refreshHistoryIfOpen(saved.id);
         this.cancelEdit();
       },
       error: () => this.error.set('Could not save the application.'),
@@ -96,9 +103,21 @@ export class App implements OnInit {
       next: () => {
         this.applications.update((list) => list.filter((x) => x.id !== a.id));
         if (this.editingId() === a.id) this.cancelEdit();
+        if (this.historyFor()?.id === a.id) this.closeHistory();
       },
       error: () => this.error.set('Could not delete the application.'),
     });
+  }
+
+  openHistory(a: JobApplication) {
+    this.historyFor.set(a);
+    this.history.set([]);
+    this.loadHistory(a.id);
+  }
+
+  closeHistory() {
+    this.historyFor.set(null);
+    this.history.set([]);
   }
 
   drop(event: CdkDragDrop<ApplicationStatus>) {
@@ -109,11 +128,23 @@ export class App implements OnInit {
     const previous = app.status;
     this.setStatus(app.id, newStatus);
     this.api.updateStatus(app.id, newStatus).subscribe({
+      next: () => this.refreshHistoryIfOpen(app.id),
       error: () => {
         this.setStatus(app.id, previous);
         this.error.set('Could not update status.');
       },
     });
+  }
+
+  private loadHistory(id: number) {
+    this.api.history(id).subscribe({
+      next: (entries) => this.history.set(entries),
+      error: () => this.error.set('Could not load history.'),
+    });
+  }
+
+  private refreshHistoryIfOpen(id: number) {
+    if (this.historyFor()?.id === id) this.loadHistory(id);
   }
 
   private setStatus(id: number, status: ApplicationStatus) {

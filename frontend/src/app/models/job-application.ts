@@ -24,3 +24,11 @@ export interface NewApplication {
   appliedOn?: string;
   notes?: string;
 }
+
+export interface StatusHistoryEntry {
+  id: number;
+  fromStatus: ApplicationStatus | null;
+  toStatus: ApplicationStatus;
+  source: string;
+  changedAt: string;
+}

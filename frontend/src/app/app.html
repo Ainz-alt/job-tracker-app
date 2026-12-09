@@ -31,6 +31,30 @@
     <p class="error">{{ error() }}</p>
   }
 
+  @if (historyFor(); as h) {
+    <section class="history">
+      <div class="history-head">
+        <h2>{{ h.company }} - {{ h.role }}</h2>
+        <button type="button" (click)="closeHistory()">Close</button>
+      </div>
+      <ul>
+        @for (e of history(); track e.id) {
+          <li>
+            <span class="when">{{ e.changedAt | date: 'd MMM y, h:mm a' }}</span>
+            @if (e.fromStatus) {
+              <span>{{ e.fromStatus }} &rarr; <strong>{{ e.toStatus }}</strong></span>
+            } @else {
+              <span>Added as <strong>{{ e.toStatus }}</strong></span>
+            }
+            <span class="source">{{ e.source }}</span>
+          </li>
+        } @empty {
+          <li>No history yet.</li>
+        }
+      </ul>
+    </section>
+  }
+
   <section class="board">
     @for (col of columns(); track col.status) {
       <div class="column">
@@ -48,6 +72,7 @@
               <strong>{{ a.company }}</strong>
               <span>{{ a.role }}</span>
               <div class="actions">
+                <button type="button" (click)="openHistory(a)">History</button>
                 <button type="button" (click)="startEdit(a)">Edit</button>
                 <button type="button" (click)="remove(a)">Delete</button>
               </div>
