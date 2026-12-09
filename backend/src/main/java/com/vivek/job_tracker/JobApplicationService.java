@@ -11,15 +11,20 @@ import org.springframework.web.server.ResponseStatusException;
 public class JobApplicationService {
 
     private final JobApplicationRepository repository;
+    private final StatusHistoryRepository historyRepository;
 
-    public JobApplicationService(JobApplicationRepository repository) {
+    public JobApplicationService(JobApplicationRepository repository,
+                                 StatusHistoryRepository historyRepository) {
         this.repository = repository;
+        this.historyRepository = historyRepository;
     }
 
     public JobApplicationResponse create(JobApplicationRequest req) {
         JobApplication a = new JobApplication();
         apply(a, req);
-        return JobApplicationResponse.from(repository.save(a));
+        JobApplication saved = repository.save(a);
+        recordChange(saved.getId(), null, saved.getStatus(), "MANUAL");
+        return JobApplicationResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -34,18 +39,43 @@ public class JobApplicationService {
 
     public JobApplicationResponse update(Long id, JobApplicationRequest req) {
         JobApplication a = find(id);
+        ApplicationStatus before = a.getStatus();
         apply(a, req);
+        if (a.getStatus() != before) {
+            recordChange(id, before, a.getStatus(), "MANUAL");
+        }
         return JobApplicationResponse.from(a);
     }
 
     public JobApplicationResponse updateStatus(Long id, ApplicationStatus status) {
         JobApplication a = find(id);
+        ApplicationStatus before = a.getStatus();
         a.setStatus(status);
+        if (before != status) {
+            recordChange(id, before, status, "MANUAL");
+        }
         return JobApplicationResponse.from(a);
     }
 
     public void delete(Long id) {
         repository.delete(find(id));
+    }
+
+    @Transactional(readOnly = true)
+    public List<StatusHistoryResponse> history(Long id) {
+        find(id); // returns 404 if the application doesn't exist
+        return historyRepository.findByApplicationIdOrderByChangedAtDesc(id)
+                .stream().map(StatusHistoryResponse::from).toList();
+    }
+
+    private void recordChange(Long applicationId, ApplicationStatus from,
+                              ApplicationStatus to, String source) {
+        Statushistory h = new Statushistory();
+        h.setApplicationId(applicationId);
+        h.setFromStatus(from);
+        h.setToStatus(to);
+        h.setSource(source);
+        historyRepository.save(h);
     }
 
     private JobApplication find(Long id) {

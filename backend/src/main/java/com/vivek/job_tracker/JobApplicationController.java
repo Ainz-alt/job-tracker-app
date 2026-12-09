@@ -26,6 +26,11 @@ public class JobApplicationController {
         return service.list();
     }
 
+    @GetMapping("/{id}/history")
+    public List<StatusHistoryResponse> history(@PathVariable Long id) {
+        return service.history(id);
+    }
+
     @GetMapping("/{id}")
     public JobApplicationResponse get(@PathVariable Long id) {
         return service.get(id);
@@ -33,13 +38,13 @@ public class JobApplicationController {
 
     @PutMapping("/{id}")
     public JobApplicationResponse update(@PathVariable Long id,
-                                         @Valid @RequestBody JobApplicationRequest req) {
+            @Valid @RequestBody JobApplicationRequest req) {
         return service.update(id, req);
     }
 
     @PatchMapping("/{id}/status")
     public JobApplicationResponse updateStatus(@PathVariable Long id,
-                                               @RequestParam ApplicationStatus status) {
+            @RequestParam ApplicationStatus status) {
         return service.updateStatus(id, status);
     }
 
