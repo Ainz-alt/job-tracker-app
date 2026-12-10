@@ -110,6 +110,36 @@
     </section>
   }
 
+  @if (detected().length) {
+    <section class="panel detected">
+      <div class="history-head">
+        <h2>Found in your email <span>· {{ detected().length }} to review</span></h2>
+      </div>
+      <ul>
+        @for (d of detected(); track d.id) {
+          <li>
+            <div class="row">
+              <input placeholder="Company *" [(ngModel)]="d.company" aria-label="Company" />
+              <input placeholder="Role *" [(ngModel)]="d.role" aria-label="Role" />
+              <input type="date" [(ngModel)]="d.appliedOn" aria-label="Applied on" />
+            </div>
+            <div class="detected-foot">
+              <span class="site">{{ d.site }}</span>
+              <a class="subject" [href]="d.gmailUrl" target="_blank" rel="noopener">
+                {{ d.subject || '(no subject)' }}
+              </a>
+              @if (isDuplicate(d)) {
+                <span class="dup">Already on your board?</span>
+              }
+              <button type="button" class="ghost" (click)="dismissDetected(d)">Dismiss</button>
+              <button type="button" class="primary" (click)="addDetected(d)">Add</button>
+            </div>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
   <section class="board">
     @for (col of columns(); track col.status) {
       <div class="column" [attr.data-status]="col.status">

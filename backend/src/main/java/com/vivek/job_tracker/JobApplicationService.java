@@ -21,10 +21,15 @@ public class JobApplicationService {
     }
 
     public JobApplicationResponse create(JobApplicationRequest req) {
+        return create(req, "MANUAL");
+    }
+
+    /** source is recorded in the status history, e.g. MANUAL or EMAIL. */
+    public JobApplicationResponse create(JobApplicationRequest req, String source) {
         JobApplication a = new JobApplication();
         apply(a, req);
         JobApplication saved = repository.save(a);
-        recordChange(saved.getId(), null, saved.getStatus(), "MANUAL");
+        recordChange(saved.getId(), null, saved.getStatus(), source);
         return JobApplicationResponse.from(saved);
     }
 

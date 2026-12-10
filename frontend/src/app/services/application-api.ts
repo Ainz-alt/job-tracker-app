@@ -1,7 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
-  ApplicationStatus, EmailReply, EmailStatus, JobApplication, NewApplication, StatusHistoryEntry,
+  ApplicationStatus, DetectedApplication, EmailCheckResult, EmailReply, EmailStatus,
+  JobApplication, NewApplication, StatusHistoryEntry,
 } from '../models/job-application';
 
 export const API_ROOT = 'http://localhost:8080/api';
@@ -53,7 +54,19 @@ export class ApplicationApi {
   readonly gmailConnectUrl = `${API_ROOT}/email/connect`;
 
   checkEmail() {
-    return this.http.post<{ added: number }>(`${API_ROOT}/email/check`, null);
+    return this.http.post<EmailCheckResult>(`${API_ROOT}/email/check`, null);
+  }
+
+  detected() {
+    return this.http.get<DetectedApplication[]>(`${API_ROOT}/email/detected`);
+  }
+
+  addDetected(id: number, body: { company: string; role: string; appliedOn?: string }) {
+    return this.http.post<JobApplication>(`${API_ROOT}/email/detected/${id}/add`, body);
+  }
+
+  dismissDetected(id: number) {
+    return this.http.post<void>(`${API_ROOT}/email/detected/${id}/dismiss`, null);
   }
 
   /** applicationId -> unseen reply count (JSON keys arrive as strings). */

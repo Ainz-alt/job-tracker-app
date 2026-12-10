@@ -13,6 +13,8 @@ spring:
 email:
   frontend-url: ${FRONTEND_URL:http://localhost:4200}
   poll-interval: PT15M
+  # How far back to look for "you applied" confirmation emails.
+  import-lookback-days: 30
   gmail:
     # OAuth client JSON from Google Cloud Console. Kept outside the repo on purpose.
     credentials-file: ${GMAIL_CREDENTIALS_FILE:${user.home}/.job-tracker/credentials.json}

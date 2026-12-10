@@ -49,3 +49,20 @@ export interface EmailStatus {
   lastCheckedAt: string | null;
   lastError: string | null;
 }
+
+/** An application found in a "you applied" email, waiting for Add or Dismiss. */
+export interface DetectedApplication {
+  id: number;
+  company: string | null;
+  role: string | null;
+  site: string | null;
+  appliedOn: string;
+  subject: string | null;
+  fromAddress: string | null;
+  gmailUrl: string;
+}
+
+export interface EmailCheckResult {
+  replies: number;
+  applications: number;
+}

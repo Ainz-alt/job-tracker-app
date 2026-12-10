@@ -29,15 +29,20 @@ public class EmailSyncService {
     private final GmailAuthService auth;
     private final JobApplicationRepository applications;
     private final EmailReplyRepository replies;
+    private final ApplicationImportService importer;
 
     private volatile Instant lastCheckedAt;
     private volatile String lastError;
 
+    /** replies: new recruiter replies; applications: new "you applied" suggestions. */
+    public record CheckResult(int replies, int applications) {}
+
     public EmailSyncService(GmailAuthService auth, JobApplicationRepository applications,
-                            EmailReplyRepository replies) {
+                            EmailReplyRepository replies, ApplicationImportService importer) {
         this.auth = auth;
         this.applications = applications;
         this.replies = replies;
+        this.importer = importer;
     }
 
     public EmailStatusResponse status() {
@@ -49,21 +54,26 @@ public class EmailSyncService {
     public void scheduledCheck() {
         if (!auth.isConnected()) return;
         try {
-            int added = check();
-            if (added > 0) log.info("Email check found {} new replies", added);
+            CheckResult r = check();
+            if (r.replies() > 0 || r.applications() > 0) {
+                log.info("Email check: {} new replies, {} new applications found",
+                        r.replies(), r.applications());
+            }
         } catch (IOException e) {
             log.warn("Scheduled email check failed: {}", e.getMessage());
         }
     }
 
-    /** Runs one sync and returns how many new replies were stored. */
-    public synchronized int check() throws IOException {
+    /** Runs one sync: confirmations first, so they are not mistaken for replies. */
+    public synchronized CheckResult check() throws IOException {
         Credential credential = auth.credential();
         if (credential == null) {
             throw new IllegalStateException("Gmail is not connected");
         }
         Gmail gmail = auth.gmail(credential);
         try {
+            int found = importer.scan(gmail);
+            replies.deleteKnownConfirmations();
             int added = 0;
             for (JobApplication a : applications.findAll()) {
                 if (a.getStatus() == ApplicationStatus.WISHLIST) continue;
@@ -71,7 +81,7 @@ public class EmailSyncService {
             }
             lastCheckedAt = Instant.now();
             lastError = null;
-            return added;
+            return new CheckResult(added, found);
         } catch (IOException e) {
             lastError = e.getMessage();
             throw e;
@@ -88,11 +98,14 @@ public class EmailSyncService {
         int added = 0;
         for (Message ref : result.getMessages()) {
             if (replies.existsByApplicationIdAndGmailMessageId(a.getId(), ref.getId())) continue;
+            if (importer.isKnownConfirmation(ref.getId())) continue;
 
             Message m = gmail.users().messages().get("me", ref.getId())
                     .setFormat("metadata")
                     .setMetadataHeaders(List.of("From", "Subject"))
                     .execute();
+            // An older confirmation outside the import window: still not a reply.
+            if (ApplicationEmailParser.isConfirmation(header(m, "Subject"), m.getSnippet())) continue;
 
             EmailReply r = new EmailReply();
             r.setApplicationId(a.getId());

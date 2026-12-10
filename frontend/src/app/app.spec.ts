@@ -22,8 +22,11 @@ describe('App', () => {
       configured: true, connected: false, lastCheckedAt: null, lastError: null,
     });
     http.expectOne((r) => r.url.endsWith('/api/email/unread')).flush({ '1': 2 });
+    http.expectOne((r) => r.url.endsWith('/api/email/detected')).flush(detected);
   }
 
+  let detected: object[] = [];
+  beforeEach(() => (detected = []));
 
   afterEach(() => http.verify());
 
@@ -57,5 +60,37 @@ describe('App', () => {
     expect(interview.querySelector('.reply-badge')?.textContent).toContain('2 new');
     expect(el.querySelector('.column[data-status="APPLIED"] .reply-badge')).toBeNull();
     expect(el.querySelector('a.button')?.textContent).toContain('Connect Gmail');
+  });
+
+  it('lists detected applications, flags duplicates, and adds on approval', () => {
+    detected = [
+      { id: 7, company: 'Acme', role: 'Engineer', site: 'LinkedIn', appliedOn: '2026-12-09',
+        subject: 'Your application was sent to Acme', fromAddress: null, gmailUrl: '#' },
+      { id: 8, company: 'Hooli', role: null, site: 'Naukri', appliedOn: '2026-12-08',
+        subject: 'Application submitted', fromAddress: null, gmailUrl: '#' },
+    ];
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushStartup([{ id: 1, company: 'acme', role: 'Engineer', status: 'APPLIED' }]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    const rows = el.querySelectorAll('.detected li');
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('.dup')).not.toBeNull(); // case-insensitive match
+    expect(rows[1].querySelector('.dup')).toBeNull();
+
+    // Missing role: refused locally, no request sent.
+    const app = fixture.componentInstance;
+    app.addDetected(app.detected()[1]);
+    expect(app.error()).toContain('company and role');
+
+    // Complete suggestion: posted, then moved from the panel onto the board.
+    app.addDetected(app.detected()[0]);
+    const req = http.expectOne((r) => r.url.endsWith('/api/email/detected/7/add'));
+    expect(req.request.body).toEqual({ company: 'Acme', role: 'Engineer', appliedOn: '2026-12-09' });
+    req.flush({ id: 9, company: 'Acme', role: 'Engineer', status: 'APPLIED' });
+    expect(app.detected().map((d) => d.id)).toEqual([8]);
+    expect(app.applications().some((a) => a.id === 9)).toBe(true);
   });
 });

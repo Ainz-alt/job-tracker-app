@@ -1,5 +1,6 @@
 package com.vivek.job_tracker;
 
+import jakarta.validation.Valid;
 import java.io.IOException;
 import java.net.URI;
 import java.util.List;
@@ -23,15 +24,18 @@ public class EmailController {
     private final EmailSyncService sync;
     private final EmailReplyRepository replies;
     private final JobApplicationRepository applications;
+    private final ApplicationImportService importer;
     private final String frontendUrl;
 
     public EmailController(GmailAuthService auth, EmailSyncService sync,
                            EmailReplyRepository replies, JobApplicationRepository applications,
+                           ApplicationImportService importer,
                            @Value("${email.frontend-url}") String frontendUrl) {
         this.auth = auth;
         this.sync = sync;
         this.replies = replies;
         this.applications = applications;
+        this.importer = importer;
         this.frontendUrl = frontendUrl;
     }
 
@@ -74,9 +78,9 @@ public class EmailController {
     }
 
     @PostMapping("/email/check")
-    public Map<String, Integer> check() {
+    public EmailSyncService.CheckResult check() {
         try {
-            return Map.of("added", sync.check());
+            return sync.check();
         } catch (IllegalStateException e) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, e.getMessage());
         } catch (IOException e) {
@@ -91,6 +95,25 @@ public class EmailController {
         return replies.countUnreadByApplication().stream()
                 .collect(Collectors.toMap(EmailReplyRepository.UnreadCount::getApplicationId,
                         EmailReplyRepository.UnreadCount::getCount));
+    }
+
+    /** Applications found in confirmation emails, waiting for Add or Dismiss. */
+    @GetMapping("/email/detected")
+    public List<DetectedApplicationResponse> detected() {
+        return importer.pending();
+    }
+
+    @PostMapping("/email/detected/{id}/add")
+    @ResponseStatus(HttpStatus.CREATED)
+    public JobApplicationResponse addDetected(@PathVariable Long id,
+                                              @Valid @RequestBody AddDetectedRequest req) {
+        return importer.add(id, req);
+    }
+
+    @PostMapping("/email/detected/{id}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dismissDetected(@PathVariable Long id) {
+        importer.dismiss(id);
     }
 
     @GetMapping("/applications/{id}/replies")

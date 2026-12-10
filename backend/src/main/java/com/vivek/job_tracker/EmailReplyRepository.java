@@ -26,4 +26,12 @@ public interface EmailReplyRepository extends JpaRepository<EmailReply, Long> {
     @Modifying
     @Query("update EmailReply r set r.seen = true where r.applicationId = :id and r.seen = false")
     int markSeen(@Param("id") Long applicationId);
+
+    /** Confirmation emails stored as replies before confirmations were recognized. */
+    @Transactional
+    @Modifying
+    @Query("delete from EmailReply r where r.gmailMessageId in "
+            + "(select d.gmailMessageId from DetectedApplication d "
+            + "where d.state <> com.vivek.job_tracker.DetectedApplication.State.IGNORED)")
+    int deleteKnownConfirmations();
 }
