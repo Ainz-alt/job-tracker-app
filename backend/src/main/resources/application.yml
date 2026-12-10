@@ -9,3 +9,13 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+
+email:
+  frontend-url: ${FRONTEND_URL:http://localhost:4200}
+  poll-interval: PT15M
+  gmail:
+    # OAuth client JSON from Google Cloud Console. Kept outside the repo on purpose.
+    credentials-file: ${GMAIL_CREDENTIALS_FILE:${user.home}/.job-tracker/credentials.json}
+    tokens-dir: ${user.home}/.job-tracker/tokens
+    # Must match an "Authorized redirect URI" on the Google OAuth client exactly.
+    redirect-uri: ${GMAIL_REDIRECT_URI:http://localhost:8080/api/email/oauth2callback}

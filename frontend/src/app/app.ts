@@ -1,10 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { interval } from 'rxjs';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { ApplicationApi } from './services/application-api';
 import {
-  ApplicationStatus, JobApplication, StatusHistoryEntry,
+  ApplicationStatus, EmailReply, EmailStatus, JobApplication, StatusHistoryEntry,
 } from './models/job-application';
 
 @Component({
@@ -26,6 +28,18 @@ export class App implements OnInit {
 
   historyFor = signal<JobApplication | null>(null);
   history = signal<StatusHistoryEntry[]>([]);
+  replies = signal<EmailReply[]>([]);
+
+  emailStatus = signal<EmailStatus | null>(null);
+  unread = signal<Record<string, number>>({});
+  checkingEmail = signal(false);
+  notice = signal('');
+  readonly gmailConnectUrl = this.api.gmailConnectUrl;
+
+  constructor() {
+    // The backend checks Gmail on its own schedule; keep badges fresh without reloading.
+    interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => this.loadEmailState());
+  }
 
   columns = computed(() =>
     this.statuses.map((s) => ({
@@ -40,6 +54,31 @@ export class App implements OnInit {
     this.api.list().subscribe({
       next: (data) => this.applications.set(data),
       error: () => this.error.set('Could not load applications. Is the backend running?'),
+    });
+    this.loadEmailState();
+    this.showOAuthResult();
+  }
+
+  unreadFor(a: JobApplication) {
+    return this.unread()[a.id] ?? 0;
+  }
+
+  checkEmail() {
+    this.checkingEmail.set(true);
+    this.api.checkEmail().subscribe({
+      next: ({ added }) => {
+        this.checkingEmail.set(false);
+        this.notice.set(added === 0 ? 'No new recruiter replies.'
+          : `${added} new ${added === 1 ? 'reply' : 'replies'} found.`);
+        this.loadEmailState();
+        const open = this.historyFor();
+        if (open) this.loadReplies(open.id);
+      },
+      error: (e) => {
+        this.checkingEmail.set(false);
+        this.error.set(e?.error?.message ?? 'Could not check email.');
+        this.loadEmailState();
+      },
     });
   }
 
@@ -112,12 +151,15 @@ export class App implements OnInit {
   openHistory(a: JobApplication) {
     this.historyFor.set(a);
     this.history.set([]);
+    this.replies.set([]);
     this.loadHistory(a.id);
+    this.loadReplies(a.id);
   }
 
   closeHistory() {
     this.historyFor.set(null);
     this.history.set([]);
+    this.replies.set([]);
   }
 
   drop(event: CdkDragDrop<ApplicationStatus>) {
@@ -141,6 +183,45 @@ export class App implements OnInit {
       next: (entries) => this.history.set(entries),
       error: () => this.error.set('Could not load history.'),
     });
+  }
+
+  private loadReplies(id: number) {
+    this.api.replies(id).subscribe({
+      next: (list) => {
+        this.replies.set(list);
+        if (list.some((r) => !r.seen)) {
+          this.api.markRepliesSeen(id).subscribe(() =>
+            this.unread.update(({ [id]: _, ...rest }) => rest),
+          );
+        }
+      },
+      error: () => this.error.set('Could not load email replies.'),
+    });
+  }
+
+  private loadEmailState() {
+    this.api.emailStatus().subscribe({
+      next: (s) => this.emailStatus.set(s),
+      error: () => this.emailStatus.set(null),
+    });
+    this.api.unreadReplies().subscribe({
+      next: (u) => this.unread.set(u),
+      error: () => {},
+    });
+  }
+
+  /** Google sends the browser back to /?gmail=connected|denied|error after consent. */
+  private showOAuthResult() {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get('gmail');
+    if (!result) return;
+    if (result === 'connected') {
+      this.notice.set('Gmail connected. Click "Check now" to scan for replies.');
+    } else {
+      this.error.set('Gmail was not connected.');
+    }
+    url.searchParams.delete('gmail');
+    window.history.replaceState(null, '', url.pathname + url.search); // not this.history
   }
 
   private refreshHistoryIfOpen(id: number) {

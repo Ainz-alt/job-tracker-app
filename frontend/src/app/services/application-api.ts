@@ -1,11 +1,15 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { ApplicationStatus, JobApplication, NewApplication, StatusHistoryEntry } from '../models/job-application';
+import {
+  ApplicationStatus, EmailReply, EmailStatus, JobApplication, NewApplication, StatusHistoryEntry,
+} from '../models/job-application';
+
+export const API_ROOT = 'http://localhost:8080/api';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationApi {
   private http = inject(HttpClient);
-  private base = 'http://localhost:8080/api/applications';
+  private base = `${API_ROOT}/applications`;
 
   list() {
     return this.http.get<JobApplication[]>(this.base);
@@ -31,5 +35,29 @@ export class ApplicationApi {
 
   history(id: number) {
     return this.http.get<StatusHistoryEntry[]>(`${this.base}/${id}/history`);
+  }
+
+  replies(id: number) {
+    return this.http.get<EmailReply[]>(`${this.base}/${id}/replies`);
+  }
+
+  markRepliesSeen(id: number) {
+    return this.http.post<void>(`${this.base}/${id}/replies/seen`, null);
+  }
+
+  emailStatus() {
+    return this.http.get<EmailStatus>(`${API_ROOT}/email/status`);
+  }
+
+  /** Full-page navigation target, not an XHR: it redirects to Google. */
+  readonly gmailConnectUrl = `${API_ROOT}/email/connect`;
+
+  checkEmail() {
+    return this.http.post<{ added: number }>(`${API_ROOT}/email/check`, null);
+  }
+
+  /** applicationId -> unseen reply count (JSON keys arrive as strings). */
+  unreadReplies() {
+    return this.http.get<Record<string, number>>(`${API_ROOT}/email/unread`);
   }
 }

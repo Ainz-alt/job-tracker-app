@@ -3,7 +3,28 @@
     <span class="logo" aria-hidden="true">JT</span>
     <h1>Job Tracker</h1>
   </div>
-  <span class="total">{{ applications().length }} applications</span>
+  <div class="topbar-right">
+    @if (emailStatus(); as es) {
+      @if (es.connected) {
+        <span class="muted" [title]="es.lastError ?? ''">
+          {{ es.lastError ? 'Last check failed' : 'Email checked ' + (es.lastCheckedAt ? (es.lastCheckedAt | date: 'h:mm a') : 'not yet') }}
+        </span>
+        @if (es.lastError) {
+          <a class="button" [href]="gmailConnectUrl">Reconnect</a>
+        }
+        <button type="button" (click)="checkEmail()" [disabled]="checkingEmail()">
+          {{ checkingEmail() ? 'Checking…' : 'Check now' }}
+        </button>
+      } @else if (es.configured) {
+        <a class="button primary" [href]="gmailConnectUrl">Connect Gmail</a>
+      } @else {
+        <span class="muted" title="Save your Google OAuth client file as ~/.job-tracker/credentials.json and restart the backend">
+          Gmail not set up
+        </span>
+      }
+    }
+    <span class="total">{{ applications().length }} applications</span>
+  </div>
 </header>
 
 <main class="page">
@@ -38,12 +59,39 @@
     <p class="error" role="alert">{{ error() }}</p>
   }
 
+  @if (notice()) {
+    <p class="notice" role="status">
+      {{ notice() }}
+      <button type="button" class="ghost" (click)="notice.set('')" aria-label="Dismiss">✕</button>
+    </p>
+  }
+
   @if (historyFor(); as h) {
     <section class="panel history">
       <div class="history-head">
         <h2>{{ h.company }} <span>· {{ h.role }}</span></h2>
         <button type="button" class="ghost" (click)="closeHistory()">Close</button>
       </div>
+
+      @if (replies().length) {
+        <h3>Emails</h3>
+        <ul class="replies">
+          @for (r of replies(); track r.id) {
+            <li [class.unseen]="!r.seen">
+              <div class="reply-head">
+                <span class="from">{{ r.fromAddress }}</span>
+                <span class="when">{{ r.receivedAt | date: 'd MMM, h:mm a' }}</span>
+              </div>
+              <a class="subject" [href]="r.gmailUrl" target="_blank" rel="noopener">
+                {{ r.subject || '(no subject)' }}
+              </a>
+              <p class="snippet">{{ r.snippet }}</p>
+            </li>
+          }
+        </ul>
+      }
+
+      <h3>Status history</h3>
       <ul>
         @for (e of history(); track e.id) {
           <li>
@@ -80,7 +128,15 @@
         >
           @for (a of col.items; track a.id) {
             <article class="job" cdkDrag [cdkDragData]="a">
-              <strong class="company">{{ a.company }}</strong>
+              <div class="job-head">
+                <strong class="company">{{ a.company }}</strong>
+                @if (unreadFor(a); as n) {
+                  <button type="button" class="reply-badge" (click)="openHistory(a)"
+                          [attr.aria-label]="n + ' new email replies'">
+                    ✉ {{ n }} new
+                  </button>
+                }
+              </div>
               <span class="role">{{ a.role }}</span>
               @if (a.location || a.appliedOn) {
                 <span class="meta">
@@ -90,7 +146,7 @@
                 </span>
               }
               <div class="actions">
-                <button type="button" class="ghost" (click)="openHistory(a)">History</button>
+                <button type="button" class="ghost" (click)="openHistory(a)">Details</button>
                 <button type="button" class="ghost" (click)="startEdit(a)">Edit</button>
                 <button type="button" class="ghost danger" (click)="remove(a)">Delete</button>
               </div>

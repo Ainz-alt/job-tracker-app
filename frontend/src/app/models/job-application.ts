@@ -32,3 +32,20 @@ export interface StatusHistoryEntry {
   source: string;
   changedAt: string;
 }
+
+export interface EmailReply {
+  id: number;
+  fromAddress: string | null;
+  subject: string | null;
+  snippet: string | null;
+  receivedAt: string;
+  seen: boolean;
+  gmailUrl: string;
+}
+
+export interface EmailStatus {
+  configured: boolean;
+  connected: boolean;
+  lastCheckedAt: string | null;
+  lastError: string | null;
+}

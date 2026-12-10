@@ -1,0 +1,3 @@
+# Google OAuth client secrets: keep in ~/.job-tracker/, never commit
+client_secret*.json
+credentials.json

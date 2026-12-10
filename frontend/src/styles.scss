@@ -90,7 +90,9 @@ textarea {
   resize: vertical;
 }
 
-button {
+button,
+.button {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -139,6 +141,11 @@ button {
   &.danger:hover {
     background: var(--danger-soft);
     color: var(--danger);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: progress;
   }
 }
 
