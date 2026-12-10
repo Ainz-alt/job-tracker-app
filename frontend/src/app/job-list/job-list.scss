@@ -1,0 +1,170 @@
+:host { display: flex; flex-direction: column; gap: 0.75rem; }
+
+/* ---- Tabs ---------------------------------------------------------------- */
+
+.tabs-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs {
+  display: flex;
+  gap: 0.15rem;
+  overflow-x: auto;
+  flex: 1;
+  scrollbar-width: thin;
+}
+
+.tab {
+  gap: 0.4rem;
+  padding: 0.55rem 0.9rem;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: transparent;
+  color: var(--text-muted);
+  white-space: nowrap;
+
+  &:hover { background: var(--surface-2); color: var(--text); }
+
+  &.active {
+    color: var(--text);
+    border-bottom-color: var(--status, var(--primary));
+    font-weight: 600;
+  }
+
+  .count {
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: var(--surface-2);
+    font-size: 0.72rem;
+  }
+
+  &.active .count { background: var(--primary-soft); }
+}
+
+.dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--status);
+}
+
+.sort {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.4rem;
+  padding-bottom: 0.4rem;
+  white-space: nowrap;
+
+  select { width: auto; padding: 0.3rem 0.5rem; font-size: 0.82rem; }
+}
+
+/* ---- Rows ---------------------------------------------------------------- */
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+.row-item {
+  display: grid;
+  grid-template-columns: auto minmax(180px, 1.4fr) minmax(0, 2fr) 7rem 9rem;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem 0.65rem 0.6rem;
+  border-left: 3px solid var(--status);
+  cursor: pointer;
+  transition: background 0.12s;
+
+  & + & { border-top: 1px solid var(--border); }
+  &:hover { background: var(--surface-2); }
+  &.selected { background: var(--primary-soft); }
+}
+
+.star {
+  padding: 0.1rem 0.35rem;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font-size: 1.1rem;
+  line-height: 1;
+
+  &:hover { background: none; color: #f59e0b; }
+  &.on { color: #f59e0b; }
+}
+
+.main { display: flex; flex-direction: column; min-width: 0; }
+
+/* The company name is the row's keyboard-reachable "open" control. */
+.title {
+  justify-content: flex-start;
+  padding: 0;
+  border: none;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  &:hover { background: none; color: var(--primary); }
+}
+
+.role {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; min-width: 0; }
+
+.chip.unread { background: var(--primary); color: #fff; }
+
+.applied {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+
+  small { color: var(--text-muted); font-size: 0.75rem; }
+}
+
+.status {
+  padding: 0.3rem 0.5rem;
+  font-size: 0.82rem;
+  border-left: 3px solid var(--status);
+}
+
+.empty {
+  margin: 0;
+  padding: 2.5rem 1rem;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* ---- Small screens ------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .tabs-bar { flex-wrap: wrap; }
+
+  .row-item {
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      'star main status'
+      'star chips applied';
+
+    .star { grid-area: star; align-self: start; }
+    .main { grid-area: main; }
+    .chips { grid-area: chips; }
+    .applied { grid-area: applied; text-align: right; }
+    .status { grid-area: status; width: 8rem; }
+  }
+}

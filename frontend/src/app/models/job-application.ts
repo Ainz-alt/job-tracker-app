@@ -11,6 +11,7 @@ export interface JobApplication {
   status: ApplicationStatus;
   appliedOn?: string;
   notes?: string;
+  starred: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -21,6 +22,7 @@ export interface NewApplication {
   status: ApplicationStatus;
   jobUrl?: string;
   location?: string;
+  salaryRange?: string;
   appliedOn?: string;
   notes?: string;
 }

@@ -26,6 +26,12 @@ export class ApplicationApi {
     });
   }
 
+  setStarred(id: number, starred: boolean) {
+    return this.http.patch<JobApplication>(`${this.base}/${id}/star`, null, {
+      params: { starred },
+    });
+  }
+
   update(id: number, body: NewApplication) {
     return this.http.put<JobApplication>(`${this.base}/${id}`, body);
   }

@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { interval } from 'rxjs';
@@ -9,25 +9,43 @@ import {
   ApplicationStatus, DetectedApplication, EmailReply, EmailStatus, JobApplication,
   StatusHistoryEntry,
 } from './models/job-application';
+import { JobList } from './job-list/job-list';
+import {
+  STATUSES, ago, daysSince, jobHref, needsFollowUp, readStored, statusLabel, writeStored,
+} from './job-utils';
+
+type View = 'tabs' | 'board';
+const VIEWS: readonly View[] = ['tabs', 'board'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList],
   templateUrl: './app.html',
   styleUrl: './app.scss',
+  host: { '(document:keydown.escape)': 'onEscape()' },
 })
 export class App implements OnInit {
   private api = inject(ApplicationApi);
 
-  statuses: ApplicationStatus[] = [
-    'WISHLIST', 'APPLIED', 'ASSESSMENT', 'INTERVIEW', 'OFFER', 'REJECTED',
-  ];
+  readonly statuses = STATUSES;
+  readonly statusLabel = statusLabel;
+  readonly daysSince = daysSince;
+  readonly ago = ago;
+  readonly needsFollowUp = needsFollowUp;
+  readonly jobHref = jobHref;
 
   applications = signal<JobApplication[]>([]);
   error = signal('');
-  editingId = signal<number | null>(null);
+  query = signal('');
 
-  historyFor = signal<JobApplication | null>(null);
+  /** Tabbed list (default) or drag-and-drop board; remembered between visits. */
+  view = signal<View>(readStored('jt.view', VIEWS, 'tabs'));
+
+  /** Side drawer: job details, or the add/edit form. */
+  drawer = signal<'closed' | 'details' | 'form'>('closed');
+  selectedId = signal<number | null>(null);
+  selected = computed(() => this.applications().find((a) => a.id === this.selectedId()) ?? null);
+  editingId = signal<number | null>(null);
   history = signal<StatusHistoryEntry[]>([]);
   replies = signal<EmailReply[]>([]);
 
@@ -40,15 +58,29 @@ export class App implements OnInit {
   /** Found in "you applied" emails; fields are edited in place before Add. */
   detected = signal<DetectedApplication[]>([]);
 
+  /** Set while a card is being dragged, so the drop does not also count as a click. */
+  private dragging = false;
+
   constructor() {
     // The backend checks Gmail on its own schedule; keep badges fresh without reloading.
     interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => this.loadEmailState());
+    effect(() => writeStored('jt.view', this.view()));
   }
+
+  visible = computed(() => {
+    const q = this.query().trim().toLowerCase();
+    if (!q) return this.applications();
+    return this.applications().filter((a) =>
+      [a.company, a.role, a.location, a.notes].some((f) => f?.toLowerCase().includes(q)),
+    );
+  });
+
+  shownCount = computed(() => this.visible().length);
 
   columns = computed(() =>
     this.statuses.map((s) => ({
       status: s,
-      items: this.applications().filter((a) => a.status === s),
+      items: this.visible().filter((a) => a.status === s),
     })),
   );
 
@@ -63,9 +95,165 @@ export class App implements OnInit {
     this.showOAuthResult();
   }
 
+  // ---- card helpers -------------------------------------------------------
+
   unreadFor(a: JobApplication) {
     return this.unread()[a.id] ?? 0;
   }
+
+  /** Optimistic: flip the star now, put it back if the server says no. */
+  toggleStar(a: JobApplication) {
+    const starred = !a.starred;
+    this.patch(a.id, { starred });
+    this.api.setStarred(a.id, starred).subscribe({
+      error: () => {
+        this.patch(a.id, { starred: !starred });
+        this.error.set('Could not update the star.');
+      },
+    });
+  }
+
+  // ---- drawer -------------------------------------------------------------
+
+  openAdd() {
+    this.editingId.set(null);
+    this.form = this.emptyForm();
+    this.error.set('');
+    this.drawer.set('form');
+  }
+
+  openDetails(a: JobApplication) {
+    if (this.dragging) return;
+    this.selectedId.set(a.id);
+    this.history.set([]);
+    this.replies.set([]);
+    this.error.set('');
+    this.drawer.set('details');
+    this.loadHistory(a.id);
+    this.loadReplies(a.id);
+  }
+
+  startEdit(a: JobApplication) {
+    this.editingId.set(a.id);
+    this.form = {
+      company: a.company,
+      role: a.role,
+      status: a.status,
+      jobUrl: a.jobUrl ?? '',
+      location: a.location ?? '',
+      salaryRange: a.salaryRange ?? '',
+      appliedOn: a.appliedOn ?? '',
+      notes: a.notes ?? '',
+    };
+    this.error.set('');
+    this.drawer.set('form');
+  }
+
+  /** Cancel an edit back to its details; cancel an add closes the drawer. */
+  cancelForm() {
+    const id = this.editingId();
+    this.editingId.set(null);
+    this.form = this.emptyForm();
+    if (id) this.drawer.set('details');
+    else this.closeDrawer();
+  }
+
+  onEscape() {
+    if (this.drawer() === 'form') this.cancelForm();
+    else this.closeDrawer();
+  }
+
+  closeDrawer() {
+    this.drawer.set('closed');
+    this.selectedId.set(null);
+    this.editingId.set(null);
+    this.history.set([]);
+    this.replies.set([]);
+  }
+
+  // ---- create / update / delete -------------------------------------------
+
+  save() {
+    const f = this.form;
+    if (!f.company.trim() || !f.role.trim()) {
+      this.error.set('Company and role are required.');
+      return;
+    }
+    this.error.set('');
+
+    const body = {
+      company: f.company.trim(),
+      role: f.role.trim(),
+      status: f.status,
+      jobUrl: f.jobUrl.trim() || undefined,
+      location: f.location.trim() || undefined,
+      salaryRange: f.salaryRange.trim() || undefined,
+      appliedOn: f.appliedOn || undefined,
+      notes: f.notes.trim() || undefined,
+    };
+
+    const id = this.editingId();
+    const request$ = id ? this.api.update(id, body) : this.api.create(body);
+
+    request$.subscribe({
+      next: (saved) => {
+        if (id) {
+          this.applications.update((list) => list.map((a) => (a.id === id ? saved : a)));
+          this.editingId.set(null);
+          this.drawer.set('details');
+          this.loadHistory(id);
+        } else {
+          this.applications.update((list) => [...list, saved]);
+          this.closeDrawer();
+          this.notice.set(`Added ${saved.company}.`);
+        }
+        this.form = this.emptyForm();
+      },
+      error: () => this.error.set('Could not save the application.'),
+    });
+  }
+
+  remove(a: JobApplication) {
+    if (!confirm(`Delete ${a.company} - ${a.role}?`)) return;
+    this.api.delete(a.id).subscribe({
+      next: () => {
+        this.applications.update((list) => list.filter((x) => x.id !== a.id));
+        if (this.selectedId() === a.id || this.editingId() === a.id) this.closeDrawer();
+      },
+      error: () => this.error.set('Could not delete the application.'),
+    });
+  }
+
+  /** From the drawer's status picker or a drag between columns. */
+  changeStatus(app: JobApplication, status: ApplicationStatus) {
+    if (app.status === status) return;
+    const previous = app.status;
+    this.setStatus(app.id, status);
+    this.api.updateStatus(app.id, status).subscribe({
+      next: () => {
+        if (this.selectedId() === app.id) this.loadHistory(app.id);
+      },
+      error: () => {
+        this.setStatus(app.id, previous);
+        this.error.set('Could not update status.');
+      },
+    });
+  }
+
+  dragStarted() {
+    this.dragging = true;
+  }
+
+  dragEnded() {
+    // The click that ends a drag fires after this; ignore it, then re-enable clicks.
+    setTimeout(() => (this.dragging = false));
+  }
+
+  drop(event: CdkDragDrop<ApplicationStatus>) {
+    this.changeStatus(event.item.data as JobApplication, event.container.data);
+  }
+
+  // ---- email --------------------------------------------------------------
 
   checkEmail() {
     this.checkingEmail.set(true);
@@ -79,8 +267,8 @@ export class App implements OnInit {
         }
         this.notice.set(parts.length ? `Found ${parts.join(' and ')}.` : 'Nothing new in your email.');
         this.loadEmailState();
-        const open = this.historyFor();
-        if (open) this.loadReplies(open.id);
+        const open = this.selectedId();
+        if (open) this.loadReplies(open);
       },
       error: (e) => {
         this.checkingEmail.set(false);
@@ -120,101 +308,7 @@ export class App implements OnInit {
     });
   }
 
-  save() {
-    const f = this.form;
-    if (!f.company.trim() || !f.role.trim()) {
-      this.error.set('Company and role are required.');
-      return;
-    }
-    this.error.set('');
-
-    const body = {
-      company: f.company.trim(),
-      role: f.role.trim(),
-      status: f.status,
-      jobUrl: f.jobUrl || undefined,
-      location: f.location || undefined,
-      appliedOn: f.appliedOn || undefined,
-      notes: f.notes || undefined,
-    };
-
-    const id = this.editingId();
-    const request$ = id ? this.api.update(id, body) : this.api.create(body);
-
-    request$.subscribe({
-      next: (saved) => {
-        if (id) {
-          this.applications.update((list) => list.map((a) => (a.id === id ? saved : a)));
-        } else {
-          this.applications.update((list) => [...list, saved]);
-        }
-        this.refreshHistoryIfOpen(saved.id);
-        this.cancelEdit();
-      },
-      error: () => this.error.set('Could not save the application.'),
-    });
-  }
-
-  startEdit(a: JobApplication) {
-    this.editingId.set(a.id);
-    this.form = {
-      company: a.company,
-      role: a.role,
-      status: a.status,
-      jobUrl: a.jobUrl ?? '',
-      location: a.location ?? '',
-      appliedOn: a.appliedOn ?? '',
-      notes: a.notes ?? '',
-    };
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  cancelEdit() {
-    this.editingId.set(null);
-    this.form = this.emptyForm();
-  }
-
-  remove(a: JobApplication) {
-    if (!confirm(`Delete ${a.company} - ${a.role}?`)) return;
-    this.api.delete(a.id).subscribe({
-      next: () => {
-        this.applications.update((list) => list.filter((x) => x.id !== a.id));
-        if (this.editingId() === a.id) this.cancelEdit();
-        if (this.historyFor()?.id === a.id) this.closeHistory();
-      },
-      error: () => this.error.set('Could not delete the application.'),
-    });
-  }
-
-  openHistory(a: JobApplication) {
-    this.historyFor.set(a);
-    this.history.set([]);
-    this.replies.set([]);
-    this.loadHistory(a.id);
-    this.loadReplies(a.id);
-  }
-
-  closeHistory() {
-    this.historyFor.set(null);
-    this.history.set([]);
-    this.replies.set([]);
-  }
-
-  drop(event: CdkDragDrop<ApplicationStatus>) {
-    const app = event.item.data as JobApplication;
-    const newStatus = event.container.data;
-    if (app.status === newStatus) return;
-
-    const previous = app.status;
-    this.setStatus(app.id, newStatus);
-    this.api.updateStatus(app.id, newStatus).subscribe({
-      next: () => this.refreshHistoryIfOpen(app.id),
-      error: () => {
-        this.setStatus(app.id, previous);
-        this.error.set('Could not update status.');
-      },
-    });
-  }
+  // ---- loading ------------------------------------------------------------
 
   private loadHistory(id: number) {
     this.api.history(id).subscribe({
@@ -267,16 +361,16 @@ export class App implements OnInit {
       this.error.set('Gmail was not connected.');
     }
     url.searchParams.delete('gmail');
-    window.history.replaceState(null, '', url.pathname + url.search); // not this.history
-  }
-
-  private refreshHistoryIfOpen(id: number) {
-    if (this.historyFor()?.id === id) this.loadHistory(id);
+    window.history.replaceState(null, '', url.pathname + url.search);
   }
 
   private setStatus(id: number, status: ApplicationStatus) {
+    this.patch(id, { status });
+  }
+
+  private patch(id: number, changes: Partial<JobApplication>) {
     this.applications.update((list) =>
-      list.map((a) => (a.id === id ? { ...a, status } : a)),
+      list.map((a) => (a.id === id ? { ...a, ...changes } : a)),
     );
   }
 
@@ -287,6 +381,7 @@ export class App implements OnInit {
       status: 'APPLIED' as ApplicationStatus,
       jobUrl: '',
       location: '',
+      salaryRange: '',
       appliedOn: '',
       notes: '',
     };

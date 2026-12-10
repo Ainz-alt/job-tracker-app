@@ -69,6 +69,12 @@ public class JobApplicationService {
         return JobApplicationResponse.from(a);
     }
 
+    public JobApplicationResponse setStarred(Long id, boolean starred) {
+        find(id); // 404 if missing
+        repository.setStarred(id, starred);
+        return JobApplicationResponse.from(find(id));
+    }
+
     public void delete(Long id) {
         repository.delete(find(id));
     }

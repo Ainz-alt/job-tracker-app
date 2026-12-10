@@ -13,12 +13,13 @@ public record JobApplicationResponse(
         ApplicationStatus status,
         LocalDate appliedOn,
         String notes,
+        boolean starred,
         Instant createdAt,
         Instant updatedAt) {
 
     public static JobApplicationResponse from(JobApplication a) {
         return new JobApplicationResponse(a.getId(), a.getCompany(), a.getRole(),
                 a.getJobUrl(), a.getLocation(), a.getSalaryRange(), a.getStatus(),
-                a.getAppliedOn(), a.getNotes(), a.getCreatedAt(), a.getUpdatedAt());
+                a.getAppliedOn(), a.getNotes(), a.isStarred(), a.getCreatedAt(), a.getUpdatedAt());
     }
 }

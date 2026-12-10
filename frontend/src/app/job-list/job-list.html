@@ -1,0 +1,81 @@
+<div class="tabs-bar">
+  <div class="tabs" role="tablist" aria-label="Filter by status">
+    @for (t of tabs(); track t.id) {
+      <button type="button" role="tab" class="tab"
+              [class.active]="tab() === t.id"
+              [attr.aria-selected]="tab() === t.id"
+              [attr.data-status]="isStatus(t.id) ? t.id : null"
+              (click)="tab.set(t.id)">
+        @if (isStatus(t.id)) {
+          <span class="dot" aria-hidden="true"></span>
+        }
+        {{ t.label }}
+        <span class="count">{{ t.count }}</span>
+      </button>
+    }
+  </div>
+
+  <label class="sort">Sort
+    <select (change)="setSort($any($event.target).value)">
+      <option value="applied" [selected]="sort() === 'applied'">Recently applied</option>
+      <option value="updated" [selected]="sort() === 'updated'">Recently updated</option>
+      <option value="company" [selected]="sort() === 'company'">Company A–Z</option>
+    </select>
+  </label>
+</div>
+
+<div class="rows" role="tabpanel">
+  @for (a of rows(); track a.id) {
+    <div class="row-item" [attr.data-status]="a.status"
+         [class.selected]="selectedId() === a.id"
+         (click)="open.emit(a)">
+      <button type="button" class="star" [class.on]="a.starred"
+              [attr.aria-pressed]="a.starred"
+              [attr.aria-label]="(a.starred ? 'Unstar ' : 'Star ') + a.company"
+              (click)="onStar($event, a)">
+        {{ a.starred ? '★' : '☆' }}
+      </button>
+
+      <div class="main">
+        <button type="button" class="title" (click)="$event.stopPropagation(); open.emit(a)">
+          {{ a.company }}
+        </button>
+        <span class="role">{{ a.role }}</span>
+      </div>
+
+      <div class="chips">
+        @if (unread()[a.id]; as n) {
+          <span class="chip unread">✉ {{ n }} new</span>
+        }
+        @if (needsFollowUp(a)) {
+          <span class="chip warn">Follow up?</span>
+        }
+        @if (a.location) {
+          <span class="chip">{{ a.location }}</span>
+        }
+        @if (a.salaryRange) {
+          <span class="chip">{{ a.salaryRange }}</span>
+        }
+      </div>
+
+      <span class="applied" [title]="a.appliedOn ? 'Applied ' + (a.appliedOn | date: 'd MMM y') : 'No applied date'">
+        @if (a.appliedOn) {
+          {{ a.appliedOn | date: 'd MMM' }}
+          <small>{{ ago(a.appliedOn) }}</small>
+        } @else {
+          <small>—</small>
+        }
+      </span>
+
+      <select class="status" aria-label="Status"
+              (click)="$event.stopPropagation()"
+              (change)="onStatus($event, a)">
+        @for (s of statuses; track s) {
+          <option [value]="s" [selected]="s === a.status">{{ statusLabel(s) }}</option>
+        }
+      </select>
+    </div>
+  } @empty {
+    <p class="empty">{{ emptyText() }}</p>
+  }
+</div>

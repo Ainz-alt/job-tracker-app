@@ -48,6 +48,11 @@ public class JobApplicationController {
         return service.updateStatus(id, status);
     }
 
+    @PatchMapping("/{id}/star")
+    public JobApplicationResponse star(@PathVariable Long id, @RequestParam boolean starred) {
+        return service.setStarred(id, starred);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

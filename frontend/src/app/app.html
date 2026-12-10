@@ -3,6 +3,11 @@
     <span class="logo" aria-hidden="true">JT</span>
     <h1>Job Tracker</h1>
   </div>
+
+  <input class="search" type="search" placeholder="Search company, role, location, notes…"
+         aria-label="Search applications"
+         [ngModel]="query()" (ngModelChange)="query.set($event)" />
+
   <div class="topbar-right">
     @if (emailStatus(); as es) {
       @if (es.connected) {
@@ -16,46 +21,19 @@
           {{ checkingEmail() ? 'Checking…' : 'Check now' }}
         </button>
       } @else if (es.configured) {
-        <a class="button primary" [href]="gmailConnectUrl">Connect Gmail</a>
+        <a class="button" [href]="gmailConnectUrl">Connect Gmail</a>
       } @else {
         <span class="muted" title="Save your Google OAuth client file as ~/.job-tracker/credentials.json and restart the backend">
           Gmail not set up
         </span>
       }
     }
-    <span class="total">{{ applications().length }} applications</span>
+    <button type="button" class="primary" (click)="openAdd()">+ Add application</button>
   </div>
 </header>
 
 <main class="page">
-  <form class="panel form" (ngSubmit)="save()">
-    <h2>{{ editingId() ? 'Edit application' : 'Add application' }}</h2>
-    <div class="row">
-      <input name="company" placeholder="Company *" [(ngModel)]="form.company" />
-      <input name="role" placeholder="Role *" [(ngModel)]="form.role" />
-    </div>
-    <div class="row">
-      <select name="status" [(ngModel)]="form.status">
-        @for (s of statuses; track s) {
-          <option [value]="s">{{ s }}</option>
-        }
-      </select>
-      <input name="appliedOn" type="date" [(ngModel)]="form.appliedOn" />
-      <input name="location" placeholder="Location" [(ngModel)]="form.location" />
-    </div>
-    <input name="jobUrl" placeholder="Job link" [(ngModel)]="form.jobUrl" />
-    <textarea name="notes" placeholder="Notes" [(ngModel)]="form.notes"></textarea>
-    <div class="form-actions">
-      @if (editingId()) {
-        <button type="button" class="ghost" (click)="cancelEdit()">Cancel</button>
-      }
-      <button type="submit" class="primary">
-        {{ editingId() ? 'Save changes' : 'Add application' }}
-      </button>
-    </div>
-  </form>
-
-  @if (error()) {
+  @if (error() && drawer() === 'closed') {
     <p class="error" role="alert">{{ error() }}</p>
   }
 
@@ -66,55 +44,9 @@
     </p>
   }
 
-  @if (historyFor(); as h) {
-    <section class="panel history">
-      <div class="history-head">
-        <h2>{{ h.company }} <span>· {{ h.role }}</span></h2>
-        <button type="button" class="ghost" (click)="closeHistory()">Close</button>
-      </div>
-
-      @if (replies().length) {
-        <h3>Emails</h3>
-        <ul class="replies">
-          @for (r of replies(); track r.id) {
-            <li [class.unseen]="!r.seen">
-              <div class="reply-head">
-                <span class="from">{{ r.fromAddress }}</span>
-                <span class="when">{{ r.receivedAt | date: 'd MMM, h:mm a' }}</span>
-              </div>
-              <a class="subject" [href]="r.gmailUrl" target="_blank" rel="noopener">
-                {{ r.subject || '(no subject)' }}
-              </a>
-              <p class="snippet">{{ r.snippet }}</p>
-            </li>
-          }
-        </ul>
-      }
-
-      <h3>Status history</h3>
-      <ul>
-        @for (e of history(); track e.id) {
-          <li>
-            <span class="when">{{ e.changedAt | date: 'd MMM y, h:mm a' }}</span>
-            @if (e.fromStatus) {
-              <span>{{ e.fromStatus }} &rarr; <strong>{{ e.toStatus }}</strong></span>
-            } @else {
-              <span>Added as <strong>{{ e.toStatus }}</strong></span>
-            }
-            <span class="source">{{ e.source }}</span>
-          </li>
-        } @empty {
-          <li class="muted">No history yet.</li>
-        }
-      </ul>
-    </section>
-  }
-
   @if (detected().length) {
     <section class="panel detected">
-      <div class="history-head">
-        <h2>Found in your email <span>· {{ detected().length }} to review</span></h2>
-      </div>
+      <h2 class="panel-title">Found in your email <span>· {{ detected().length }} to review</span></h2>
       <ul>
         @for (d of detected(); track d.id) {
           <li>
@@ -124,12 +56,12 @@
               <input type="date" [(ngModel)]="d.appliedOn" aria-label="Applied on" />
             </div>
             <div class="detected-foot">
-              <span class="site">{{ d.site }}</span>
+              <span class="chip">{{ d.site }}</span>
               <a class="subject" [href]="d.gmailUrl" target="_blank" rel="noopener">
                 {{ d.subject || '(no subject)' }}
               </a>
               @if (isDuplicate(d)) {
-                <span class="dup">Already on your board?</span>
+                <span class="chip warn dup">Already on your board?</span>
               }
               <button type="button" class="ghost" (click)="dismissDetected(d)">Dismiss</button>
               <button type="button" class="primary" (click)="addDetected(d)">Add</button>
@@ -140,50 +72,266 @@
     </section>
   }
 
-  <section class="board">
-    @for (col of columns(); track col.status) {
-      <div class="column" [attr.data-status]="col.status">
-        <h2>
-          <span class="dot" aria-hidden="true"></span>
-          {{ col.status }}
-          <span class="count">{{ col.items.length }}</span>
-        </h2>
-        <div
-          class="list"
-          cdkDropList
-          [id]="col.status"
-          [cdkDropListData]="col.status"
-          [cdkDropListConnectedTo]="statuses"
-          (cdkDropListDropped)="drop($event)"
-        >
-          @for (a of col.items; track a.id) {
-            <article class="job" cdkDrag [cdkDragData]="a">
-              <div class="job-head">
-                <strong class="company">{{ a.company }}</strong>
-                @if (unreadFor(a); as n) {
-                  <button type="button" class="reply-badge" (click)="openHistory(a)"
-                          [attr.aria-label]="n + ' new email replies'">
-                    ✉ {{ n }} new
-                  </button>
+  <div class="board-head">
+    <span>
+      {{ applications().length }} applications
+      @if (query()) {
+        · <strong>{{ shownCount() }}</strong> match “{{ query() }}”
+        <button type="button" class="ghost small" (click)="query.set('')">Clear</button>
+      }
+    </span>
+    <span class="muted hint">
+      {{ view() === 'board' ? 'Click a card for details · drag it to change status' : 'Click a job for details · ☆ to bookmark' }}
+    </span>
+    <div class="view-switch" role="group" aria-label="View">
+      <button type="button" [class.active]="view() === 'tabs'" [attr.aria-pressed]="view() === 'tabs'"
+              (click)="view.set('tabs')">Tabs</button>
+      <button type="button" [class.active]="view() === 'board'" [attr.aria-pressed]="view() === 'board'"
+              (click)="view.set('board')">Board</button>
+    </div>
+  </div>
+
+  @if (view() === 'tabs') {
+    <app-job-list
+      [applications]="visible()"
+      [unread]="unread()"
+      [selectedId]="selectedId()"
+      [filtered]="!!query()"
+      (open)="openDetails($event)"
+      (star)="toggleStar($event)"
+      (statusChange)="changeStatus($event.app, $event.status)" />
+  } @else {
+    <section class="board">
+      @for (col of columns(); track col.status) {
+        <div class="column" [attr.data-status]="col.status">
+          <h2>
+            <span class="dot" aria-hidden="true"></span>
+            {{ col.status }}
+            <span class="count">{{ col.items.length }}</span>
+          </h2>
+          <div
+            class="list"
+            cdkDropList
+            [id]="col.status"
+            [cdkDropListData]="col.status"
+            [cdkDropListConnectedTo]="statuses"
+            (cdkDropListDropped)="drop($event)"
+          >
+            @for (a of col.items; track a.id) {
+              <article class="job" cdkDrag [cdkDragData]="a"
+                       (cdkDragStarted)="dragStarted()" (cdkDragEnded)="dragEnded()"
+                       [class.selected]="selectedId() === a.id"
+                       tabindex="0" role="button"
+                       [attr.aria-label]="a.company + ', ' + a.role + '. Open details'"
+                       (click)="openDetails(a)" (keydown.enter)="openDetails(a)">
+                <div class="job-head">
+                  <strong class="company">
+                    @if (a.starred) {
+                      <span class="star-mark" title="Starred">★</span>
+                    }
+                    {{ a.company }}
+                  </strong>
+                  @if (unreadFor(a); as n) {
+                    <span class="reply-badge" [title]="n + ' new email replies'">✉ {{ n }} new</span>
+                  }
+                </div>
+                <span class="role">{{ a.role }}</span>
+
+                <div class="chips">
+                  @if (a.location) {
+                    <span class="chip" title="Location">{{ a.location }}</span>
+                  }
+                  @if (a.salaryRange) {
+                    <span class="chip" title="Salary">{{ a.salaryRange }}</span>
+                  }
+                  @if (a.appliedOn) {
+                    <span class="chip" [title]="'Applied ' + (a.appliedOn | date: 'd MMM y')">
+                      {{ ago(a.appliedOn) }}
+                    </span>
+                  }
+                  @if (a.jobUrl) {
+                    <span class="chip" title="Has a job link">Link</span>
+                  }
+                  @if (needsFollowUp(a)) {
+                    <span class="chip warn" title="Still in Applied 14+ days after applying">Follow up?</span>
+                  }
+                </div>
+
+                @if (a.notes) {
+                  <p class="notes-preview">{{ a.notes }}</p>
                 }
-              </div>
-              <span class="role">{{ a.role }}</span>
-              @if (a.location || a.appliedOn) {
-                <span class="meta">
-                  {{ a.location }}
-                  @if (a.location && a.appliedOn) { · }
-                  @if (a.appliedOn) { {{ a.appliedOn | date: 'd MMM' }} }
-                </span>
-              }
-              <div class="actions">
-                <button type="button" class="ghost" (click)="openHistory(a)">Details</button>
-                <button type="button" class="ghost" (click)="startEdit(a)">Edit</button>
-                <button type="button" class="ghost danger" (click)="remove(a)">Delete</button>
-              </div>
-            </article>
+              </article>
+            }
+          </div>
+        </div>
+      }
+    </section>
+  }
+</main>
+
+@if (drawer() !== 'closed') {
+  <div class="backdrop" (click)="onEscape()" aria-hidden="true"></div>
+  <aside class="drawer" role="dialog" aria-modal="true"
+         [attr.aria-label]="drawer() === 'form' ? 'Application form' : 'Application details'">
+
+    @if (drawer() === 'form') {
+      <form class="drawer-form" (ngSubmit)="save()">
+        <div class="drawer-head">
+          <h2>{{ editingId() ? 'Edit application' : 'Add application' }}</h2>
+          <button type="button" class="ghost icon" (click)="cancelForm()" aria-label="Close">✕</button>
+        </div>
+
+        <div class="drawer-body">
+          <label>Company *
+            <input name="company" [(ngModel)]="form.company" placeholder="e.g. Acme" />
+          </label>
+          <label>Role *
+            <input name="role" [(ngModel)]="form.role" placeholder="e.g. Backend Developer" />
+          </label>
+          <div class="row">
+            <label>Status
+              <select name="status" [(ngModel)]="form.status">
+                @for (s of statuses; track s) {
+                  <option [value]="s">{{ s }}</option>
+                }
+              </select>
+            </label>
+            <label>Applied on
+              <input name="appliedOn" type="date" [(ngModel)]="form.appliedOn" />
+            </label>
+          </div>
+          <div class="row">
+            <label>Location
+              <input name="location" [(ngModel)]="form.location" placeholder="e.g. Bengaluru / Remote" />
+            </label>
+            <label>Salary
+              <input name="salaryRange" [(ngModel)]="form.salaryRange" placeholder="e.g. ₹12–15 LPA" />
+            </label>
+          </div>
+          <label>Job link
+            <input name="jobUrl" [(ngModel)]="form.jobUrl" placeholder="https://…" />
+          </label>
+          <label>Notes
+            <textarea name="notes" rows="7" [(ngModel)]="form.notes"
+                      placeholder="Recruiter name, referral, interview prep, questions to ask…"></textarea>
+          </label>
+          @if (error()) {
+            <p class="error" role="alert">{{ error() }}</p>
           }
         </div>
+
+        <div class="drawer-foot">
+          <button type="button" class="ghost" (click)="cancelForm()">Cancel</button>
+          <button type="submit" class="primary">{{ editingId() ? 'Save changes' : 'Add application' }}</button>
+        </div>
+      </form>
+    } @else if (selected(); as a) {
+      <div class="drawer-head" [attr.data-status]="a.status">
+        <div>
+          <h2>{{ a.company }}</h2>
+          <p class="subtitle">{{ a.role }}</p>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="ghost icon star-toggle" [class.on]="a.starred"
+                  [attr.aria-pressed]="a.starred"
+                  [attr.aria-label]="a.starred ? 'Unstar' : 'Star'"
+                  [title]="a.starred ? 'Starred: click to remove' : 'Star this job'"
+                  (click)="toggleStar(a)">{{ a.starred ? '★' : '☆' }}</button>
+          <button type="button" class="ghost icon" (click)="closeDrawer()" aria-label="Close">✕</button>
+        </div>
+      </div>
+
+      <div class="drawer-body">
+        <label class="status-picker">Status
+          <select [ngModel]="a.status" (ngModelChange)="changeStatus(a, $event)">
+            @for (s of statuses; track s) {
+              <option [value]="s">{{ s }}</option>
+            }
+          </select>
+        </label>
+
+        @if (error()) {
+          <p class="error" role="alert">{{ error() }}</p>
+        }
+
+        <dl class="facts">
+          <div>
+            <dt>Applied</dt>
+            <dd>
+              @if (a.appliedOn) {
+                {{ a.appliedOn | date: 'd MMM y' }} <span class="muted">· {{ ago(a.appliedOn) }}</span>
+              } @else { — }
+            </dd>
+          </div>
+          <div><dt>Location</dt><dd>{{ a.location || '—' }}</dd></div>
+          <div><dt>Salary</dt><dd>{{ a.salaryRange || '—' }}</dd></div>
+          <div>
+            <dt>Job posting</dt>
+            <dd>
+              @if (a.jobUrl) {
+                <a [href]="jobHref(a.jobUrl)" target="_blank" rel="noopener">Open ↗</a>
+              } @else { — }
+            </dd>
+          </div>
+          <div><dt>Added</dt><dd>{{ a.createdAt | date: 'd MMM y' }}</dd></div>
+          <div><dt>Last updated</dt><dd>{{ a.updatedAt | date: 'd MMM y, h:mm a' }}</dd></div>
+        </dl>
+
+        @if (needsFollowUp(a)) {
+          <p class="nudge">It's been {{ daysSince(a.appliedOn!) }} days since you applied. Worth a follow-up?</p>
+        }
+
+        <h3>Notes</h3>
+        @if (a.notes) {
+          <p class="notes">{{ a.notes }}</p>
+        } @else {
+          <p class="muted">No notes yet. <button type="button" class="link" (click)="startEdit(a)">Add some</button></p>
+        }
+
+        @if (replies().length) {
+          <h3>Emails</h3>
+          <ul class="replies">
+            @for (r of replies(); track r.id) {
+              <li [class.unseen]="!r.seen">
+                <div class="reply-head">
+                  <span class="from">{{ r.fromAddress }}</span>
+                  <span class="muted">{{ r.receivedAt | date: 'd MMM, h:mm a' }}</span>
+                </div>
+                <a class="subject" [href]="r.gmailUrl" target="_blank" rel="noopener">
+                  {{ r.subject || '(no subject)' }}
+                </a>
+                <p class="snippet">{{ r.snippet }}</p>
+              </li>
+            }
+          </ul>
+        }
+
+        <h3>Status history</h3>
+        <ol class="timeline">
+          @for (e of history(); track e.id) {
+            <li>
+              <span>
+                @if (e.fromStatus) {
+                  {{ e.fromStatus }} → <strong>{{ e.toStatus }}</strong>
+                } @else {
+                  Added as <strong>{{ e.toStatus }}</strong>
+                }
+              </span>
+              <span class="muted">
+                {{ e.changedAt | date: 'd MMM y, h:mm a' }}
+                @if (e.source !== 'MANUAL') { · {{ e.source }} }
+              </span>
+            </li>
+          } @empty {
+            <li class="muted">No history yet.</li>
+          }
+        </ol>
+      </div>
+
+      <div class="drawer-foot">
+        <button type="button" class="ghost danger" (click)="remove(a)">Delete</button>
+        <button type="button" class="primary" (click)="startEdit(a)">Edit</button>
       </div>
     }
-  </section>
-</main>
+  </aside>
+}

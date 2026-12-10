@@ -38,6 +38,10 @@ public class JobApplication {
     @Column(columnDefinition = "TEXT")
     private String notes;
 
+    /** Bookmarked by the user; not part of the edit form, so PUT leaves it alone. */
+    @Column(nullable = false)
+    private boolean starred = false;
+
     @CreationTimestamp
     private Instant createdAt;
 
