@@ -1,6 +1,7 @@
 package com.vivek.job_tracker;
 
 import java.util.List;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,7 +30,13 @@ public class JobApplicationService {
 
     @Transactional(readOnly = true)
     public List<JobApplicationResponse> list() {
-        return repository.findAll().stream().map(JobApplicationResponse::from).toList();
+        // Oldest first, matching the frontend appending new cards; id breaks timestamp ties.
+        // Without an explicit order Postgres returns updated rows last, so cards jumped around.
+        Sort.TypedSort<JobApplication> by = Sort.sort(JobApplication.class);
+        Sort order = by.by(JobApplication::getCreatedAt).ascending()
+                .and(by.by(JobApplication::getId).ascending());
+        return repository.findAll(order)
+                .stream().map(JobApplicationResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
