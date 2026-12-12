@@ -1,8 +1,8 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, input, output, signal } from '@angular/core';
-import { ApplicationStatus, JobApplication } from '../models/job-application';
+import { ApplicationStatus, BulkRequest, JobApplication } from '../models/job-application';
 import {
-  STATUSES, ago, needsFollowUp, readStored, statusLabel, writeStored,
+  GHOSTED_DAYS, STATUSES, ago, isGhostCandidate, needsFollowUp, readStored, statusLabel, writeStored,
 } from '../job-utils';
 
 export type Tab = 'ALL' | 'STARRED' | ApplicationStatus;
@@ -29,11 +29,13 @@ export class JobList {
   open = output<JobApplication>();
   star = output<JobApplication>();
   statusChange = output<{ app: JobApplication; status: ApplicationStatus }>();
+  bulk = output<BulkRequest>();
 
   readonly statuses = STATUSES;
   readonly statusLabel = statusLabel;
   readonly ago = ago;
   readonly needsFollowUp = needsFollowUp;
+  readonly ghostedDays = GHOSTED_DAYS;
 
   tab = signal<Tab>(readStored('jt.tab', TABS, 'ALL'));
   sort = signal<SortKey>(readStored('jt.sort', SORTS, 'applied'));
@@ -69,6 +71,60 @@ export class JobList {
     if (t === 'STARRED') return 'Nothing starred yet. Click ☆ on a job to bookmark it.';
     return `Nothing in ${statusLabel(t)}.`;
   });
+
+  // ---- selection --------------------------------------------------------
+
+  /** Ticked job ids. Only rows in the current tab count, so a hidden job is never acted on. */
+  private picked = signal<ReadonlySet<number>>(new Set());
+  selectedIds = computed(() => this.rows().filter((a) => this.picked().has(a.id)).map((a) => a.id));
+  allSelected = computed(() => this.rows().length > 0 && this.selectedIds().length === this.rows().length);
+  ghostCandidates = computed(() => this.rows().filter(isGhostCandidate));
+
+  isPicked(id: number) {
+    return this.picked().has(id);
+  }
+
+  togglePick(id: number) {
+    this.picked.update((s) => {
+      const next = new Set(s);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+  }
+
+  toggleAll() {
+    this.picked.set(this.allSelected() ? new Set() : new Set(this.rows().map((a) => a.id)));
+  }
+
+  selectGhostCandidates() {
+    this.picked.set(new Set(this.ghostCandidates().map((a) => a.id)));
+  }
+
+  clearSelection() {
+    this.picked.set(new Set());
+  }
+
+  selectTab(t: Tab) {
+    this.tab.set(t);
+    this.clearSelection();
+  }
+
+  /** The parent does the work. Deleting asks first; saying no keeps the selection. */
+  runBulk(action: BulkRequest['action'], status?: ApplicationStatus) {
+    const ids = this.selectedIds();
+    if (!ids.length) return;
+    const jobs = ids.length === 1 ? '1 job' : `${ids.length} jobs`;
+    if (action === 'DELETE' && !confirm(`Delete ${jobs}? This cannot be undone.`)) return;
+    this.bulk.emit(status ? { ids, action, status } : { ids, action });
+    this.clearSelection();
+  }
+
+  onBulkMove(event: Event) {
+    const select = event.target as HTMLSelectElement;
+    const status = select.value as ApplicationStatus;
+    select.value = '';
+    if (status) this.runBulk('STATUS', status);
+  }
 
   isStatus(t: Tab): t is ApplicationStatus {
     return t !== 'ALL' && t !== 'STARRED';

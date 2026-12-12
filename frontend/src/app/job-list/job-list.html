@@ -5,7 +5,7 @@
               [class.active]="tab() === t.id"
               [attr.aria-selected]="tab() === t.id"
               [attr.data-status]="isStatus(t.id) ? t.id : null"
-              (click)="tab.set(t.id)">
+              (click)="selectTab(t.id)">
         @if (isStatus(t.id)) {
           <span class="dot" aria-hidden="true"></span>
         }
@@ -24,11 +24,44 @@
   </label>
 </div>
 
+<div class="bulk-bar" [class.active]="selectedIds().length" role="toolbar" aria-label="Selection">
+  <input type="checkbox" [checked]="allSelected()"
+         [indeterminate]="selectedIds().length > 0 && !allSelected()"
+         [disabled]="!rows().length"
+         aria-label="Select all in this tab" (change)="toggleAll()" />
+  @if (selectedIds().length; as n) {
+    <strong>{{ n }} selected</strong>
+    <select class="move" aria-label="Move selected to" (change)="onBulkMove($event)">
+      <option value="">Move to…</option>
+      @for (s of statuses; track s) {
+        <option [value]="s">{{ statusLabel(s) }}</option>
+      }
+    </select>
+    <button type="button" class="small" (click)="runBulk('STAR')">★ Star</button>
+    <button type="button" class="small" (click)="runBulk('UNSTAR')">Unstar</button>
+    <button type="button" class="small"
+            title="Move to Rejected. Stats count these as no reply, not as a rejection."
+            (click)="runBulk('GHOSTED')">Mark ghosted</button>
+    <button type="button" class="small danger" (click)="runBulk('DELETE')">Delete</button>
+    <button type="button" class="ghost small" (click)="clearSelection()">Clear</button>
+  } @else if (ghostCandidates().length; as n) {
+    <span class="muted">
+      {{ n }} {{ n === 1 ? 'job has' : 'jobs have' }} been in Applied {{ ghostedDays }}+ days.
+      <button type="button" class="link" (click)="selectGhostCandidates()">Select {{ n === 1 ? 'it' : 'them' }}</button>
+    </span>
+  } @else {
+    <span class="muted">Select all</span>
+  }
+</div>
+
 <div class="rows" role="tabpanel">
   @for (a of rows(); track a.id) {
     <div class="row-item" [attr.data-status]="a.status"
-         [class.selected]="selectedId() === a.id"
+         [class.selected]="selectedId() === a.id" [class.picked]="isPicked(a.id)"
          (click)="open.emit(a)">
+      <input type="checkbox" class="pick" [checked]="isPicked(a.id)"
+             [attr.aria-label]="'Select ' + a.company + ', ' + a.role"
+             (click)="$event.stopPropagation()" (change)="togglePick(a.id)" />
       <button type="button" class="star" [class.on]="a.starred"
               [attr.aria-pressed]="a.starred"
               [attr.aria-label]="(a.starred ? 'Unstar ' : 'Star ') + a.company"

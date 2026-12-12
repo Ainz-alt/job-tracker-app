@@ -111,7 +111,8 @@
       [filtered]="!!query()"
       (open)="openDetails($event)"
       (star)="toggleStar($event)"
-      (statusChange)="changeStatus($event.app, $event.status)" />
+      (statusChange)="changeStatus($event.app, $event.status)"
+      (bulk)="runBulk($event)" />
   } @else {
     <section class="board">
       @for (col of columns(); track col.status) {

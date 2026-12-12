@@ -161,6 +161,14 @@ button,
 
 /* ---- Shared building blocks ------------------------------------------- */
 
+input[type='checkbox'] {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
 button.small { padding: 0.15rem 0.5rem; font-size: 0.78rem; }
 button.icon { padding: 0.3rem 0.55rem; line-height: 1; }
 

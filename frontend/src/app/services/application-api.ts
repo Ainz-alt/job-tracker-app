@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
-  ApplicationStatus, DetectedApplication, EmailCheckResult, EmailReply, EmailStatus,
+  ApplicationStatus, BulkRequest, DetectedApplication, EmailCheckResult, EmailReply, EmailStatus,
   JobApplication, NewApplication, Stats, StatusHistoryEntry,
 } from '../models/job-application';
 
@@ -34,6 +34,11 @@ export class ApplicationApi {
 
   update(id: number, body: NewApplication) {
     return this.http.put<JobApplication>(`${this.base}/${id}`, body);
+  }
+
+  /** Same action on many jobs; returns the updated ones (none for DELETE). */
+  bulk(body: BulkRequest) {
+    return this.http.post<JobApplication[]>(`${this.base}/bulk`, body);
   }
 
   delete(id: number) {

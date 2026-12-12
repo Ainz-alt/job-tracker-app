@@ -1,5 +1,6 @@
 package com.vivek.job_tracker;
 
+import java.util.HashSet;
 import java.util.List;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
@@ -73,6 +74,43 @@ public class JobApplicationService {
         find(id); // 404 if missing
         repository.setStarred(id, starred);
         return JobApplicationResponse.from(find(id));
+    }
+
+    /** Source recorded in status history when a job is marked ghosted. */
+    static final String GHOSTED_SOURCE = "GHOSTED";
+
+    /** All or nothing: an unknown id fails the whole request. Returns the updated jobs (none for DELETE). */
+    public List<JobApplicationResponse> bulk(BulkRequest req) {
+        List<Long> ids = List.copyOf(new HashSet<>(req.ids()));
+        List<JobApplication> apps = repository.findAllById(ids);
+        if (apps.size() != ids.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Some applications were not found");
+        }
+        switch (req.action()) {
+            case DELETE -> {
+                repository.deleteAll(apps);
+                return List.of();
+            }
+            case STAR, UNSTAR -> {
+                repository.setStarred(ids, req.action() == BulkRequest.Action.STAR);
+                apps = repository.findAllById(ids);
+            }
+            case STATUS -> {
+                if (req.status() == null) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "status is required");
+                }
+                apps.forEach(a -> move(a, req.status(), "MANUAL"));
+            }
+            case GHOSTED -> apps.forEach(a -> move(a, ApplicationStatus.REJECTED, GHOSTED_SOURCE));
+        }
+        return apps.stream().map(JobApplicationResponse::from).toList();
+    }
+
+    private void move(JobApplication a, ApplicationStatus to, String source) {
+        ApplicationStatus before = a.getStatus();
+        if (before == to) return;
+        a.setStatus(to);
+        recordChange(a.getId(), before, to, source);
     }
 
     public void delete(Long id) {

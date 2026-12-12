@@ -26,6 +26,15 @@ export function ago(date: string) {
   return n === 0 ? 'today' : n === 1 ? 'yesterday' : `${n}d ago`;
 }
 
+/** Days in APPLIED with no answer after which a job counts as ghosted. */
+export const GHOSTED_DAYS = 30;
+
+/** Still in Applied a month after applying (or adding, without a date). */
+export function isGhostCandidate(a: JobApplication) {
+  const since = a.appliedOn ?? a.createdAt?.slice(0, 10);
+  return a.status === 'APPLIED' && !!since && daysSince(since) >= GHOSTED_DAYS;
+}
+
 export function needsFollowUp(a: JobApplication) {
   // A follow-up date set by hand replaces the automatic nudge.
   return !a.followUpOn && a.status === 'APPLIED' && !!a.appliedOn && daysSince(a.appliedOn) >= FOLLOW_UP_DAYS;

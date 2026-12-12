@@ -78,6 +78,15 @@ export interface EmailCheckResult {
   applications: number;
 }
 
+/** POST /api/applications/bulk. GHOSTED = to Rejected, counted as "no reply" in stats. */
+export type BulkAction = 'STATUS' | 'GHOSTED' | 'STAR' | 'UNSTAR' | 'DELETE';
+
+export interface BulkRequest {
+  ids: number[];
+  action: BulkAction;
+  status?: ApplicationStatus;
+}
+
 /** GET /api/stats */
 export interface Stats {
   total: number;

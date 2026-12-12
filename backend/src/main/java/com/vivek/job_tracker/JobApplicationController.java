@@ -53,6 +53,11 @@ public class JobApplicationController {
         return service.setStarred(id, starred);
     }
 
+    @PostMapping("/bulk")
+    public List<JobApplicationResponse> bulk(@Valid @RequestBody BulkRequest req) {
+        return service.bulk(req);
+    }
+
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

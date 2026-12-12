@@ -11,4 +11,8 @@ public interface JobApplicationRepository extends JpaRepository<JobApplication, 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update JobApplication a set a.starred = :starred where a.id = :id")
     int setStarred(@Param("id") Long id, @Param("starred") boolean starred);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update JobApplication a set a.starred = :starred where a.id in :ids")
+    int setStarred(@Param("ids") java.util.Collection<Long> ids, @Param("starred") boolean starred);
 }

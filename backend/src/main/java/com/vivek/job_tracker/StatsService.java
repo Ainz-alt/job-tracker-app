@@ -79,7 +79,11 @@ public class StatsService {
             long week = ChronoUnit.WEEKS.between(firstWeek, monday(appliedOn.get()));
             if (week >= 0 && week < WEEKS) weekly[(int) week]++;
 
-            boolean hasResponse = reached.stream().anyMatch(RESPONSE::contains)
+            // Marked ghosted = moved to Rejected because nobody answered: not a response.
+            boolean ghostedOut = a.getStatus() == REJECTED && !h.isEmpty()
+                    && isGhosted(h.get(h.size() - 1));
+            boolean hasResponse = h.stream().anyMatch(e -> !isGhosted(e) && RESPONSE.contains(e.getToStatus()))
+                    || (!ghostedOut && RESPONSE.contains(a.getStatus()))
                     || firstReply.containsKey(a.getId());
             if (hasResponse) responded++;
 
@@ -90,8 +94,8 @@ public class StatsService {
                 timedCount++;
             }
 
-            if (a.getStatus() == APPLIED && !hasResponse
-                    && ChronoUnit.DAYS.between(appliedOn.get(), today) >= GHOSTED_AFTER_DAYS) {
+            if (!hasResponse && (ghostedOut || (a.getStatus() == APPLIED
+                    && ChronoUnit.DAYS.between(appliedOn.get(), today) >= GHOSTED_AFTER_DAYS))) {
                 ghosted++;
             }
         }
@@ -132,11 +136,15 @@ public class StatsService {
      */
     static Optional<Instant> firstResponse(List<Statushistory> h, Instant firstReplyAt) {
         Optional<Instant> change = h.stream()
-                .filter(e -> e.getFromStatus() != null && RESPONSE.contains(e.getToStatus()))
+                .filter(e -> e.getFromStatus() != null && !isGhosted(e) && RESPONSE.contains(e.getToStatus()))
                 .map(Statushistory::getChangedAt)
                 .findFirst();
         if (firstReplyAt == null) return change;
         return change.map(c -> c.isBefore(firstReplyAt) ? c : firstReplyAt).or(() -> Optional.of(firstReplyAt));
+    }
+
+    private static boolean isGhosted(Statushistory e) {
+        return JobApplicationService.GHOSTED_SOURCE.equals(e.getSource());
     }
 
     private static LocalDate monday(LocalDate d) {

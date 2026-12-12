@@ -6,7 +6,7 @@ import { interval } from 'rxjs';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { ApplicationApi } from './services/application-api';
 import {
-  ApplicationStatus, DetectedApplication, EmailReply, EmailStatus, JobApplication,
+  ApplicationStatus, BulkRequest, DetectedApplication, EmailReply, EmailStatus, JobApplication,
   StatusHistoryEntry,
 } from './models/job-application';
 import { JobList } from './job-list/job-list';
@@ -267,6 +267,30 @@ export class App implements OnInit {
 
   drop(event: CdkDragDrop<ApplicationStatus>) {
     this.changeStatus(event.item.data as JobApplication, event.container.data);
+  }
+
+  /** From the list's selection toolbar (which has already confirmed a delete). */
+  runBulk(req: BulkRequest) {
+    const n = req.ids.length;
+    const jobs = n === 1 ? '1 job' : `${n} jobs`;
+    this.api.bulk(req).subscribe({
+      next: (updated) => {
+        if (req.action === 'DELETE') {
+          const gone = new Set(req.ids);
+          this.applications.update((list) => list.filter((a) => !gone.has(a.id)));
+          if (gone.has(this.selectedId() ?? -1)) this.closeDrawer();
+          this.notice.set(`Deleted ${jobs}.`);
+          return;
+        }
+        const byId = new Map(updated.map((a) => [a.id, a]));
+        this.applications.update((list) => list.map((a) => byId.get(a.id) ?? a));
+        const open = this.selectedId();
+        if (open && byId.has(open)) this.loadHistory(open);
+        if (req.action === 'GHOSTED') this.notice.set(`Moved ${jobs} to Rejected as ghosted.`);
+        if (req.action === 'STATUS') this.notice.set(`Moved ${jobs} to ${statusLabel(req.status!)}.`);
+      },
+      error: () => this.error.set('Could not update the selected jobs.'),
+    });
   }
 
   /** "Done" in Up next: clear that step or reminder, keep everything else. */

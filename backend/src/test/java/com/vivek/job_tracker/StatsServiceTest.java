@@ -88,6 +88,32 @@ class StatsServiceTest {
     }
 
     @Test
+    void ghostedJobsAreNotResponses() {
+        List<JobApplication> apps = List.of(
+                // 1: marked ghosted 1 Dec -> counted as no reply, not as a rejection
+                app(1, REJECTED, "2026-10-01", "2026-10-01"),
+                // 2: interviewed, then marked ghosted -> still responded
+                app(2, REJECTED, "2026-11-01", "2026-11-01"),
+                // 3: really rejected
+                app(3, REJECTED, "2026-11-10", "2026-11-10"));
+        change(1, null, APPLIED, "2026-10-01");
+        change(1, APPLIED, REJECTED, "2026-12-01");
+        history.getLast().setSource(JobApplicationService.GHOSTED_SOURCE);
+        change(2, null, APPLIED, "2026-11-01");
+        change(2, APPLIED, INTERVIEW, "2026-11-05");
+        change(2, INTERVIEW, REJECTED, "2026-12-01");
+        history.getLast().setSource(JobApplicationService.GHOSTED_SOURCE);
+        change(3, null, APPLIED, "2026-11-10");
+        change(3, APPLIED, REJECTED, "2026-11-12");
+
+        StatsResponse s = StatsService.compute(apps, history, Map.of(), TODAY, ZoneOffset.UTC);
+
+        assertThat(s.responded()).isEqualTo(2);
+        assertThat(s.ghosted()).isEqualTo(1);
+        assertThat(s.avgDaysToResponse()).isEqualTo(3.0); // (4 + 2) / 2: ghosted moves are not timed
+    }
+
+    @Test
     void emptyDataHasNoRates() {
         StatsResponse s = StatsService.compute(List.of(), List.of(), Map.of(), TODAY, ZoneOffset.UTC);
         assertThat(s.responseRate()).isNull();

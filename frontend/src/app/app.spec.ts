@@ -196,6 +196,79 @@ describe('App', () => {
       expect(el.querySelector('.drawer')).toBeNull();
     });
 
+    it('moves selected jobs together and clears the selection', () => {
+      const { fixture, el, tab } = setup();
+      tab('Applied').click();
+      fixture.detectChanges();
+      const bar = () => el.querySelector<HTMLElement>('.bulk-bar')!;
+
+      // Select all in the tab, then untick one.
+      bar().querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+      fixture.detectChanges();
+      expect(bar().textContent).toContain('2 selected');
+      el.querySelector<HTMLInputElement>('.row-item .pick')!.click(); // Hooli, newest first
+      fixture.detectChanges();
+      expect(bar().textContent).toContain('1 selected');
+      expect(el.querySelector('.drawer')).toBeNull(); // ticking does not open the job
+
+      const move = bar().querySelector<HTMLSelectElement>('select.move')!;
+      move.value = 'INTERVIEW';
+      move.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+
+      const req = http.expectOne((r) => r.url.endsWith('/applications/bulk'));
+      expect(req.request.body).toEqual({ ids: [2], action: 'STATUS', status: 'INTERVIEW' });
+      req.flush([{ ...jobs[1], status: 'INTERVIEW' }]);
+      fixture.detectChanges();
+      expect(bar().textContent).not.toContain('selected');
+      expect(tab('Interview').textContent).toContain('1');
+    });
+
+    it('asks before deleting selected jobs', () => {
+      const { fixture, el } = setup();
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+      const picks = el.querySelectorAll<HTMLInputElement>('.row-item .pick');
+      picks[0].click();
+      picks[1].click();
+      fixture.detectChanges();
+
+      const del = () => el.querySelector<HTMLButtonElement>('.bulk-bar button.danger')!;
+      del().click(); // declined: nothing sent
+      fixture.detectChanges();
+      http.expectNone((r) => r.url.endsWith('/applications/bulk'));
+      expect(el.querySelector('.bulk-bar')!.textContent).toContain('2 selected'); // kept
+
+      del().click();
+      expect(confirmSpy).toHaveBeenCalledWith('Delete 2 jobs? This cannot be undone.');
+      const req = http.expectOne((r) => r.url.endsWith('/applications/bulk'));
+      expect(req.request.body.action).toBe('DELETE');
+      req.flush([]);
+      expect(fixture.componentInstance.applications().length).toBe(1);
+      confirmSpy.mockRestore();
+    });
+
+    it('offers to select jobs with no reply for 30+ days and marks them ghosted', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup([
+        { id: 1, company: 'Old', role: 'Dev', status: 'APPLIED', appliedOn: '2020-01-01' },
+        { id: 2, company: 'New', role: 'Dev', status: 'APPLIED', appliedOn: new Date().toISOString().slice(0, 10) },
+      ]);
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const bar = el.querySelector<HTMLElement>('.bulk-bar')!;
+      expect(bar.textContent).toContain('1 job has been in Applied 30+ days');
+
+      bar.querySelector<HTMLButtonElement>('button.link')!.click();
+      fixture.detectChanges();
+      const ghost = [...bar.querySelectorAll('button')].find((b) => b.textContent!.includes('Mark ghosted'))!;
+      ghost.click();
+      const req = http.expectOne((r) => r.url.endsWith('/applications/bulk'));
+      expect(req.request.body).toEqual({ ids: [1], action: 'GHOSTED' });
+      req.flush([{ id: 1, company: 'Old', role: 'Dev', status: 'REJECTED', appliedOn: '2020-01-01' }]);
+      expect(fixture.componentInstance.notice()).toBe('Moved 1 job to Rejected as ghosted.');
+    });
+
     it('switches to the board and remembers it', () => {
       const { fixture, el } = setup();
       [...el.querySelectorAll<HTMLButtonElement>('.view-switch button')]
