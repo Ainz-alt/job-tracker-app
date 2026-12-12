@@ -1,5 +1,7 @@
 # Job Tracker
 
+[![CI](https://github.com/Ainz-alt/job-tracker-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Ainz-alt/job-tracker-app/actions/workflows/ci.yml)
+
 Personal job-application tracker: Spring Boot + PostgreSQL backend, Angular frontend,
 optional Gmail integration for recruiter replies and "you applied" emails.
 
