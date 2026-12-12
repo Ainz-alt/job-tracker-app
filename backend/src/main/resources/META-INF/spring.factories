@@ -1,0 +1,2 @@
+org.springframework.boot.EnvironmentPostProcessor=\
+com.vivek.job_tracker.TimeZoneSetup

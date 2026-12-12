@@ -7,6 +7,9 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      # Timestamps are TIMESTAMPTZ; bind them in UTC whatever the server's zone is.
+      "[hibernate.jdbc.time_zone]": UTC
   flyway:
     enabled: true
 
@@ -21,3 +24,8 @@ email:
     tokens-dir: ${user.home}/.job-tracker/tokens
     # Must match an "Authorized redirect URI" on the Google OAuth client exactly.
     redirect-uri: ${GMAIL_REDIRECT_URI:http://localhost:8080/api/email/oauth2callback}
+
+app:
+  # JVM default zone, set by TimeZoneSetup before the DB connects. Must be a
+  # canonical id (Windows Java reports "Asia/Calcutta", which PostgreSQL 16 rejects).
+  time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
