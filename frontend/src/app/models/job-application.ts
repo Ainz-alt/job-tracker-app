@@ -11,6 +11,12 @@ export interface JobApplication {
   status: ApplicationStatus;
   appliedOn?: string;
   notes?: string;
+  /** e.g. "Technical interview" */
+  nextStep?: string | null;
+  /** ISO instant */
+  nextStepAt?: string | null;
+  /** yyyy-MM-dd reminder date */
+  followUpOn?: string | null;
   starred: boolean;
   createdAt: string;
   updatedAt: string;
@@ -25,6 +31,9 @@ export interface NewApplication {
   salaryRange?: string;
   appliedOn?: string;
   notes?: string;
+  nextStep?: string;
+  nextStepAt?: string;
+  followUpOn?: string;
 }
 
 export interface StatusHistoryEntry {

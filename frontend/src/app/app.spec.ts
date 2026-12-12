@@ -237,4 +237,29 @@ describe('App', () => {
     expect(app.detected().map((d) => d.id)).toEqual([8]);
     expect(app.applications().some((a) => a.id === 9)).toBe(true);
   });
+
+  it('shows Up next and clears a step when it is marked done', () => {
+    const soon = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushStartup([
+      { id: 1, company: 'Acme', role: 'Engineer', status: 'INTERVIEW', notes: 'prep',
+        nextStep: 'Technical interview', nextStepAt: soon },
+      { id: 2, company: 'Globex', role: 'Designer', status: 'APPLIED' },
+    ]);
+    fixture.detectChanges();
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('.up-next')?.textContent).toContain('Technical interview · Acme');
+    expect(el.querySelector('.up-next')?.textContent).not.toContain('Globex');
+
+    (el.querySelector('.up-next button.ghost') as HTMLButtonElement).click();
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url.endsWith('/applications/1'));
+    expect(req.request.body.notes).toBe('prep');
+    expect(req.request.body.nextStep).toBeUndefined();
+    expect(req.request.body.nextStepAt).toBeUndefined();
+    req.flush({ id: 1, company: 'Acme', role: 'Engineer', status: 'INTERVIEW', notes: 'prep' });
+    fixture.detectChanges();
+    expect(el.querySelector('.up-next')).toBeNull();
+  });
 });

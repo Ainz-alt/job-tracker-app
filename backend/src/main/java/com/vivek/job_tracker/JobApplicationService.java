@@ -110,5 +110,8 @@ public class JobApplicationService {
         if (r.status() != null) a.setStatus(r.status());
         a.setAppliedOn(r.appliedOn());
         a.setNotes(r.notes());
+        a.setNextStep(r.nextStep() == null || r.nextStep().isBlank() ? null : r.nextStep().trim());
+        a.setNextStepAt(r.nextStepAt());
+        a.setFollowUpOn(r.followUpOn());
     }
 }

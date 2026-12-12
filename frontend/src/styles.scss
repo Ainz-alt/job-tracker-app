@@ -217,6 +217,7 @@ label {
   text-overflow: ellipsis;
 
   &.warn { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+  &.when { background: var(--primary-soft); color: var(--primary); }
 }
 
 @media (prefers-color-scheme: dark) {

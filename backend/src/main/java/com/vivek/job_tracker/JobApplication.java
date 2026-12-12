@@ -35,6 +35,14 @@ public class JobApplication {
 
     private LocalDate appliedOn;
 
+    /** What happens next, e.g. "Technical interview", and when. */
+    @Column(length = 200)
+    private String nextStep;
+    private Instant nextStepAt;
+
+    /** Date the user wants to be reminded to follow up. */
+    private LocalDate followUpOn;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

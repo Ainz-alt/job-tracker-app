@@ -1,0 +1,26 @@
+<section class="panel up-next" aria-labelledby="up-next-title">
+  <h2 class="panel-title" id="up-next-title">Up next <span>· {{ items().length }}</span></h2>
+  @for (g of groups(); track g.id) {
+    <h3 [class.overdue]="g.id === 'overdue'">{{ g.label }}</h3>
+    <ul>
+      @for (i of g.items; track i.kind + i.app.id) {
+        <li [attr.data-kind]="i.kind">
+          <span class="when" [class.overdue]="g.id === 'overdue'">
+            @if (i.kind === 'step') {
+              {{ i.at | date: (g.id === 'today' ? 'h:mm a' : 'EEE d MMM, h:mm a') }}
+            } @else {
+              {{ g.id === 'today' ? 'Today' : (i.at | date: 'EEE d MMM') }}
+            }
+          </span>
+          <button type="button" class="what" (click)="open.emit(i.app)">
+            <strong>{{ title(i) }}</strong> · {{ i.app.company }}
+            <span class="muted">{{ i.app.role }}</span>
+          </button>
+          <button type="button" class="ghost small"
+                  [attr.aria-label]="'Mark ' + title(i) + ' at ' + i.app.company + ' done'"
+                  (click)="done.emit(i)">Done</button>
+        </li>
+      }
+    </ul>
+  }
+</section>

@@ -11,8 +11,10 @@ import {
 } from './models/job-application';
 import { JobList } from './job-list/job-list';
 import { StatsView } from './stats-view/stats-view';
+import { UpNext } from './up-next/up-next';
 import {
-  STATUSES, ago, daysSince, jobHref, needsFollowUp, readStored, statusLabel, writeStored,
+  AgendaItem, STATUSES, agenda, ago, daysSince, fromLocalInput, jobHref, needsFollowUp,
+  readStored, statusLabel, toLocalInput, toRequest, writeStored,
 } from './job-utils';
 
 type View = 'tabs' | 'board' | 'stats';
@@ -20,7 +22,7 @@ const VIEWS: readonly View[] = ['tabs', 'board', 'stats'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: { '(document:keydown.escape)': 'onEscape()' },
@@ -64,7 +66,10 @@ export class App implements OnInit {
 
   constructor() {
     // The backend checks Gmail on its own schedule; keep badges fresh without reloading.
-    interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => this.loadEmailState());
+    interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => {
+      this.loadEmailState();
+      this.now.set(new Date());
+    });
     effect(() => writeStored('jt.view', this.view()));
   }
 
@@ -84,6 +89,10 @@ export class App implements OnInit {
       items: this.visible().filter((a) => a.status === s),
     })),
   );
+
+  /** Recomputed with the list; the clock tick keeps "Today" right past midnight. */
+  private now = signal(new Date());
+  upNext = computed(() => agenda(this.applications(), this.now()));
 
   form = this.emptyForm();
 
@@ -145,6 +154,9 @@ export class App implements OnInit {
       salaryRange: a.salaryRange ?? '',
       appliedOn: a.appliedOn ?? '',
       notes: a.notes ?? '',
+      nextStep: a.nextStep ?? '',
+      nextStepAt: toLocalInput(a.nextStepAt),
+      followUpOn: a.followUpOn ?? '',
     };
     this.error.set('');
     this.drawer.set('form');
@@ -191,6 +203,9 @@ export class App implements OnInit {
       salaryRange: f.salaryRange.trim() || undefined,
       appliedOn: f.appliedOn || undefined,
       notes: f.notes.trim() || undefined,
+      nextStep: f.nextStep.trim() || undefined,
+      nextStepAt: fromLocalInput(f.nextStepAt),
+      followUpOn: f.followUpOn || undefined,
     };
 
     const id = this.editingId();
@@ -252,6 +267,18 @@ export class App implements OnInit {
 
   drop(event: CdkDragDrop<ApplicationStatus>) {
     this.changeStatus(event.item.data as JobApplication, event.container.data);
+  }
+
+  /** "Done" in Up next: clear that step or reminder, keep everything else. */
+  markDone(item: AgendaItem) {
+    const a = item.app;
+    const changes = item.kind === 'step'
+      ? { nextStep: undefined, nextStepAt: undefined }
+      : { followUpOn: undefined };
+    this.api.update(a.id, toRequest(a, changes)).subscribe({
+      next: (saved) => this.applications.update((list) => list.map((x) => (x.id === a.id ? saved : x))),
+      error: () => this.error.set('Could not update the application.'),
+    });
   }
 
   // ---- email --------------------------------------------------------------
@@ -385,6 +412,9 @@ export class App implements OnInit {
       salaryRange: '',
       appliedOn: '',
       notes: '',
+      nextStep: '',
+      nextStepAt: '',
+      followUpOn: '',
     };
   }
 }

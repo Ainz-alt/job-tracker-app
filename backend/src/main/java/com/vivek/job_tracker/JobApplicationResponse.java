@@ -13,6 +13,9 @@ public record JobApplicationResponse(
         ApplicationStatus status,
         LocalDate appliedOn,
         String notes,
+        String nextStep,
+        Instant nextStepAt,
+        LocalDate followUpOn,
         boolean starred,
         Instant createdAt,
         Instant updatedAt) {
@@ -20,6 +23,7 @@ public record JobApplicationResponse(
     public static JobApplicationResponse from(JobApplication a) {
         return new JobApplicationResponse(a.getId(), a.getCompany(), a.getRole(),
                 a.getJobUrl(), a.getLocation(), a.getSalaryRange(), a.getStatus(),
-                a.getAppliedOn(), a.getNotes(), a.isStarred(), a.getCreatedAt(), a.getUpdatedAt());
+                a.getAppliedOn(), a.getNotes(), a.getNextStep(), a.getNextStepAt(),
+                a.getFollowUpOn(), a.isStarred(), a.getCreatedAt(), a.getUpdatedAt());
     }
 }

@@ -47,6 +47,14 @@
         @if (unread()[a.id]; as n) {
           <span class="chip unread">✉ {{ n }} new</span>
         }
+        @if (a.nextStepAt) {
+          <span class="chip when" [title]="a.nextStepAt | date: 'EEE d MMM, h:mm a'">
+            {{ a.nextStep || 'Next step' }} · {{ a.nextStepAt | date: 'd MMM' }}
+          </span>
+        }
+        @if (a.followUpOn) {
+          <span class="chip when">Follow up {{ a.followUpOn | date: 'd MMM' }}</span>
+        }
         @if (needsFollowUp(a)) {
           <span class="chip warn">Follow up?</span>
         }

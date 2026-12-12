@@ -72,6 +72,10 @@
     </section>
   }
 
+  @if (upNext().length && view() !== 'stats') {
+    <app-up-next [items]="upNext()" (open)="openDetails($event)" (done)="markDone($event)" />
+  }
+
   <div class="board-head">
     <span>
       {{ applications().length }} applications
@@ -160,6 +164,14 @@
                   @if (a.jobUrl) {
                     <span class="chip" title="Has a job link">Link</span>
                   }
+                  @if (a.nextStepAt) {
+                    <span class="chip when" [title]="(a.nextStep || 'Next step') + ', ' + (a.nextStepAt | date: 'EEE d MMM, h:mm a')">
+                      {{ a.nextStep || 'Next step' }} · {{ a.nextStepAt | date: 'd MMM' }}
+                    </span>
+                  }
+                  @if (a.followUpOn) {
+                    <span class="chip when" title="Follow-up reminder">Follow up {{ a.followUpOn | date: 'd MMM' }}</span>
+                  }
                   @if (needsFollowUp(a)) {
                     <span class="chip warn" title="Still in Applied 14+ days after applying">Follow up?</span>
                   }
@@ -207,6 +219,20 @@
             <label>Applied on
               <input name="appliedOn" type="date" [(ngModel)]="form.appliedOn" />
             </label>
+          </div>
+          <div class="row">
+            <label>Next step
+              <input name="nextStep" [(ngModel)]="form.nextStep" maxlength="200" placeholder="e.g. Technical interview" />
+            </label>
+            <label>When
+              <input name="nextStepAt" type="datetime-local" [(ngModel)]="form.nextStepAt" />
+            </label>
+          </div>
+          <div class="row">
+            <label>Remind me to follow up on
+              <input name="followUpOn" type="date" [(ngModel)]="form.followUpOn" />
+            </label>
+            <span aria-hidden="true"></span>
           </div>
           <div class="row">
             <label>Location
@@ -271,6 +297,16 @@
               } @else { — }
             </dd>
           </div>
+          <div>
+            <dt>Next step</dt>
+            <dd>
+              @if (a.nextStepAt || a.nextStep) {
+                {{ a.nextStep || 'Next step' }}
+                @if (a.nextStepAt) { <span class="muted">· {{ a.nextStepAt | date: 'EEE d MMM, h:mm a' }}</span> }
+              } @else { — }
+            </dd>
+          </div>
+          <div><dt>Follow up</dt><dd>{{ a.followUpOn ? (a.followUpOn | date: 'EEE d MMM y') : '—' }}</dd></div>
           <div><dt>Location</dt><dd>{{ a.location || '—' }}</dd></div>
           <div><dt>Salary</dt><dd>{{ a.salaryRange || '—' }}</dd></div>
           <div>
