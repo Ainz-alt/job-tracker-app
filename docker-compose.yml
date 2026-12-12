@@ -1,6 +1,7 @@
 services:
   db:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_DB: jobtracker
       POSTGRES_USER: jobtracker
@@ -9,5 +10,24 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+
+  # Compressed pg_dump on start and every 24h into ./backups, keeping 14 days.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PGHOST: db
+      PGUSER: jobtracker
+      PGPASSWORD: jobtracker
+      PGDATABASE: jobtracker
+      KEEP_DAYS: "14"
+      TZ: Asia/Kolkata   # backup file names in local time
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+    entrypoint: ["bash", "/scripts/backup.sh"]
+
 volumes:
   pgdata:
