@@ -1,9 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, effect, input, output, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { ApplicationStatus, BulkRequest, JobApplication } from '../models/job-application';
 import {
   GHOSTED_DAYS, STATUSES, ago, isGhostCandidate, needsFollowUp, readStored, statusLabel, writeStored,
 } from '../job-utils';
+import { ConfirmService } from '../services/confirm';
 
 export type Tab = 'ALL' | 'STARRED' | ApplicationStatus;
 export type SortKey = 'applied' | 'updated' | 'company';
@@ -36,6 +37,8 @@ export class JobList {
   readonly ago = ago;
   readonly needsFollowUp = needsFollowUp;
   readonly ghostedDays = GHOSTED_DAYS;
+
+  private confirm = inject(ConfirmService);
 
   tab = signal<Tab>(readStored('jt.tab', TABS, 'ALL'));
   sort = signal<SortKey>(readStored('jt.sort', SORTS, 'applied'));
@@ -109,12 +112,22 @@ export class JobList {
     this.clearSelection();
   }
 
-  /** The parent does the work. Deleting asks first; saying no keeps the selection. */
-  runBulk(action: BulkRequest['action'], status?: ApplicationStatus) {
+  /** The parent does the work. Deleting and ghosting ask first; saying no keeps the selection. */
+  async runBulk(action: BulkRequest['action'], status?: ApplicationStatus) {
     const ids = this.selectedIds();
     if (!ids.length) return;
     const jobs = ids.length === 1 ? '1 job' : `${ids.length} jobs`;
-    if (action === 'DELETE' && !confirm(`Delete ${jobs}? This cannot be undone.`)) return;
+    if (action === 'DELETE' && !(await this.confirm.ask({
+      title: `Delete ${jobs}?`,
+      message: 'They and their status history will be removed. This can\'t be undone.',
+      confirmLabel: 'Delete',
+      danger: true,
+    }))) return;
+    if (action === 'GHOSTED' && !(await this.confirm.ask({
+      title: `Mark ${jobs} as ghosted?`,
+      message: 'They move to Rejected. Stats count them as "no reply" rather than as a rejection.',
+      confirmLabel: 'Mark ghosted',
+    }))) return;
     this.bulk.emit(status ? { ids, action, status } : { ids, action });
     this.clearSelection();
   }

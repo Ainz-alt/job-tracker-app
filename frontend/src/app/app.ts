@@ -13,6 +13,9 @@ import {
 import { JobList } from './job-list/job-list';
 import { StatsView } from './stats-view/stats-view';
 import { UpNext } from './up-next/up-next';
+import { Overlays } from './overlays/overlays';
+import { ConfirmService } from './services/confirm';
+import { ToastService } from './services/toast';
 import { SAVE_PARAMS, bookmarkletHref, readSavedJob } from './save-job';
 import {
   AgendaItem, STATUSES, agenda, ago, daysSince, fromLocalInput, jobHref, needsFollowUp,
@@ -24,13 +27,15 @@ const VIEWS: readonly View[] = ['tabs', 'board', 'stats'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: { '(document:keydown.escape)': 'onEscape()' },
 })
 export class App implements OnInit {
   private api = inject(ApplicationApi);
+  private toast = inject(ToastService);
+  private confirm = inject(ConfirmService);
 
   readonly statuses = STATUSES;
   readonly statusLabel = statusLabel;
@@ -57,7 +62,6 @@ export class App implements OnInit {
   emailStatus = signal<EmailStatus | null>(null);
   unread = signal<Record<string, number>>({});
   checkingEmail = signal(false);
-  notice = signal('');
   readonly gmailConnectUrl = this.api.gmailConnectUrl;
 
   /** Drag-to-bookmarks "Save job" link; Angular would otherwise block a javascript: URL. */
@@ -116,7 +120,7 @@ export class App implements OnInit {
         this.openSavedJob();
       },
       error: () => {
-        this.error.set('Could not load applications. Is the backend running?');
+        this.toast.error('Could not load applications. Is the backend running?');
         this.openSavedJob();
       },
     });
@@ -135,9 +139,10 @@ export class App implements OnInit {
     const starred = !a.starred;
     this.patch(a.id, { starred });
     this.api.setStarred(a.id, starred).subscribe({
+      next: () => this.toast.show(starred ? `Starred ${a.company}.` : `Removed the star from ${a.company}.`),
       error: () => {
         this.patch(a.id, { starred: !starred });
-        this.error.set('Could not update the star.');
+        this.toast.error('Could not update the star.');
       },
     });
   }
@@ -196,6 +201,7 @@ export class App implements OnInit {
   }
 
   onEscape() {
+    if (this.confirm.pending()) return; // Escape closes the pop-up only
     if (this.drawer() === 'form') this.cancelForm();
     else this.closeDrawer();
   }
@@ -252,10 +258,11 @@ export class App implements OnInit {
           this.editingId.set(null);
           this.drawer.set('details');
           this.loadHistory(id);
+          this.toast.show(`Saved changes to ${saved.company}.`);
         } else {
           this.applications.update((list) => [...list, saved]);
           this.closeDrawer();
-          this.notice.set(`Added ${saved.company}.`);
+          this.toast.show(`Added ${saved.company}.`);
         }
         this.form = this.emptyForm();
       },
@@ -263,14 +270,21 @@ export class App implements OnInit {
     });
   }
 
-  remove(a: JobApplication) {
-    if (!confirm(`Delete ${a.company} - ${a.role}?`)) return;
+  async remove(a: JobApplication) {
+    const ok = await this.confirm.ask({
+      title: `Delete ${a.company}?`,
+      message: `${a.role} and its status history will be removed. This can't be undone.`,
+      confirmLabel: 'Delete',
+      danger: true,
+    });
+    if (!ok) return;
     this.api.delete(a.id).subscribe({
       next: () => {
+        this.toast.show(`Deleted ${a.company}.`);
         this.applications.update((list) => list.filter((x) => x.id !== a.id));
         if (this.selectedId() === a.id || this.editingId() === a.id) this.closeDrawer();
       },
-      error: () => this.error.set('Could not delete the application.'),
+      error: () => this.toast.error('Could not delete the application.'),
     });
   }
 
@@ -281,11 +295,12 @@ export class App implements OnInit {
     this.setStatus(app.id, status);
     this.api.updateStatus(app.id, status).subscribe({
       next: () => {
+        this.toast.show(`Moved ${app.company} to ${statusLabel(status)}.`);
         if (this.selectedId() === app.id) this.loadHistory(app.id);
       },
       error: () => {
         this.setStatus(app.id, previous);
-        this.error.set('Could not update status.');
+        this.toast.error('Could not update status.');
       },
     });
   }
@@ -303,7 +318,7 @@ export class App implements OnInit {
     this.changeStatus(event.item.data as JobApplication, event.container.data);
   }
 
-  /** From the list's selection toolbar (which has already confirmed a delete). */
+  /** From the list's selection toolbar (which has already asked before deleting or ghosting). */
   runBulk(req: BulkRequest) {
     const n = req.ids.length;
     const jobs = n === 1 ? '1 job' : `${n} jobs`;
@@ -313,17 +328,21 @@ export class App implements OnInit {
           const gone = new Set(req.ids);
           this.applications.update((list) => list.filter((a) => !gone.has(a.id)));
           if (gone.has(this.selectedId() ?? -1)) this.closeDrawer();
-          this.notice.set(`Deleted ${jobs}.`);
+          this.toast.show(`Deleted ${jobs}.`);
           return;
         }
         const byId = new Map(updated.map((a) => [a.id, a]));
         this.applications.update((list) => list.map((a) => byId.get(a.id) ?? a));
         const open = this.selectedId();
         if (open && byId.has(open)) this.loadHistory(open);
-        if (req.action === 'GHOSTED') this.notice.set(`Moved ${jobs} to Rejected as ghosted.`);
-        if (req.action === 'STATUS') this.notice.set(`Moved ${jobs} to ${statusLabel(req.status!)}.`);
+        this.toast.show(
+          req.action === 'STATUS' ? `Moved ${jobs} to ${statusLabel(req.status!)}.`
+            : req.action === 'GHOSTED' ? `Moved ${jobs} to Rejected as ghosted.`
+              : req.action === 'STAR' ? `Starred ${jobs}.`
+                : `Removed the star from ${jobs}.`,
+        );
       },
-      error: () => this.error.set('Could not update the selected jobs.'),
+      error: () => this.toast.error('Could not update the selected jobs.'),
     });
   }
 
@@ -334,8 +353,12 @@ export class App implements OnInit {
       ? { nextStep: undefined, nextStepAt: undefined }
       : { followUpOn: undefined };
     this.api.update(a.id, toRequest(a, changes)).subscribe({
-      next: (saved) => this.applications.update((list) => list.map((x) => (x.id === a.id ? saved : x))),
-      error: () => this.error.set('Could not update the application.'),
+      next: (saved) => {
+        this.applications.update((list) => list.map((x) => (x.id === a.id ? saved : x)));
+        const what = item.kind === 'step' ? a.nextStep || 'Next step' : 'Follow-up';
+        this.toast.show(`${what} for ${a.company} marked done.`);
+      },
+      error: () => this.toast.error('Could not update the application.'),
     });
   }
 
@@ -351,14 +374,14 @@ export class App implements OnInit {
         if (applications) {
           parts.push(`${applications} new ${applications === 1 ? 'application' : 'applications'} to review`);
         }
-        this.notice.set(parts.length ? `Found ${parts.join(' and ')}.` : 'Nothing new in your email.');
+        this.toast.show(parts.length ? `Found ${parts.join(' and ')}.` : 'Nothing new in your email.', 'info');
         this.loadEmailState();
         const open = this.selectedId();
         if (open) this.loadReplies(open);
       },
       error: (e) => {
         this.checkingEmail.set(false);
-        this.error.set(e?.error?.message ?? 'Could not check email.');
+        this.toast.error(e?.error?.message ?? 'Could not check email.');
         this.loadEmailState();
       },
     });
@@ -374,23 +397,26 @@ export class App implements OnInit {
     const company = d.company?.trim() ?? '';
     const role = d.role?.trim() ?? '';
     if (!company || !role) {
-      this.error.set('Fill in company and role before adding.');
+      this.toast.error('Fill in company and role before adding.');
       return;
     }
-    this.error.set('');
     this.api.addDetected(d.id, { company, role, appliedOn: d.appliedOn || undefined }).subscribe({
       next: (created) => {
         this.applications.update((list) => [...list, created]);
         this.detected.update((list) => list.filter((x) => x.id !== d.id));
+        this.toast.show(`Added ${created.company} from your email.`);
       },
-      error: () => this.error.set('Could not add the application.'),
+      error: () => this.toast.error('Could not add the application.'),
     });
   }
 
   dismissDetected(d: DetectedApplication) {
     this.api.dismissDetected(d.id).subscribe({
-      next: () => this.detected.update((list) => list.filter((x) => x.id !== d.id)),
-      error: () => this.error.set('Could not dismiss the suggestion.'),
+      next: () => {
+        this.detected.update((list) => list.filter((x) => x.id !== d.id));
+        this.toast.show('Suggestion dismissed.', 'info');
+      },
+      error: () => this.toast.error('Could not dismiss the suggestion.'),
     });
   }
 
@@ -399,7 +425,7 @@ export class App implements OnInit {
   private loadHistory(id: number) {
     this.api.history(id).subscribe({
       next: (entries) => this.history.set(entries),
-      error: () => this.error.set('Could not load history.'),
+      error: () => this.toast.error('Could not load history.'),
     });
   }
 
@@ -413,7 +439,7 @@ export class App implements OnInit {
           );
         }
       },
-      error: () => this.error.set('Could not load email replies.'),
+      error: () => this.toast.error('Could not load email replies.'),
     });
   }
 
@@ -447,7 +473,7 @@ export class App implements OnInit {
     const existing = saved.jobUrl ? this.applications().find((a) => a.jobUrl === saved.jobUrl) : undefined;
     if (existing) {
       this.openDetails(existing);
-      this.notice.set(`You already saved this job (${existing.company}).`);
+      this.toast.show(`You already saved this job (${existing.company}).`, 'info');
       return;
     }
     this.openAdd();
@@ -468,9 +494,9 @@ export class App implements OnInit {
     const result = url.searchParams.get('gmail');
     if (!result) return;
     if (result === 'connected') {
-      this.notice.set('Gmail connected. Click "Check now" to scan for replies.');
+      this.toast.show('Gmail connected. Click "Check now" to scan for replies.');
     } else {
-      this.error.set('Gmail was not connected.');
+      this.toast.error('Gmail was not connected.');
     }
     url.searchParams.delete('gmail');
     window.history.replaceState(null, '', url.pathname + url.search);

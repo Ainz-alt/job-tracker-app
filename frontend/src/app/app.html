@@ -33,17 +33,6 @@
 </header>
 
 <main class="page">
-  @if (error() && drawer() === 'closed') {
-    <p class="error" role="alert">{{ error() }}</p>
-  }
-
-  @if (notice()) {
-    <p class="notice" role="status">
-      {{ notice() }}
-      <button type="button" class="ghost" (click)="notice.set('')" aria-label="Dismiss">✕</button>
-    </p>
-  }
-
   @if (detected().length) {
     <section class="panel detected">
       <h2 class="panel-title">Found in your email <span>· {{ detected().length }} to review</span></h2>
@@ -325,10 +314,6 @@
           </select>
         </label>
 
-        @if (error()) {
-          <p class="error" role="alert">{{ error() }}</p>
-        }
-
         <dl class="facts">
           <div>
             <dt>Applied</dt>
@@ -437,3 +422,5 @@
     }
   </aside>
 }
+
+<app-overlays />

@@ -1,0 +1,24 @@
+<div class="toasts" aria-live="polite">
+  @for (t of toast.toasts(); track t.id) {
+    <div [class]="'toast ' + t.kind" [attr.role]="t.kind === 'error' ? 'alert' : 'status'">
+      <span class="icon" aria-hidden="true">{{ t.kind === 'error' ? '!' : t.kind === 'info' ? 'i' : '✓' }}</span>
+      <span class="text">{{ t.text }}</span>
+      <button type="button" class="ghost close" aria-label="Dismiss" (click)="toast.dismiss(t.id)">✕</button>
+    </div>
+  }
+</div>
+
+<dialog #dialog class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-message"
+        (cancel)="onCancel($event)" (click)="onBackdrop($event)">
+  @if (confirm.pending(); as p) {
+    <h2 id="confirm-title">{{ p.title }}</h2>
+    @if (p.message) {
+      <p id="confirm-message">{{ p.message }}</p>
+    }
+    <div class="actions">
+      <button #cancelButton type="button" class="ghost" (click)="confirm.answer(false)">Cancel</button>
+      <button #confirmButton type="button" [class]="p.danger ? 'danger-solid' : 'primary'"
+              (click)="confirm.answer(true)">{{ p.confirmLabel || 'OK' }}</button>
+    </div>
+  }
+</dialog>

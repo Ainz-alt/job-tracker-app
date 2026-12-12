@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { JobApplication } from './models/job-application';
+import { ToastService } from './services/toast';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -37,6 +38,20 @@ describe('App', () => {
   }
 
   afterEach(() => http.verify());
+
+  /** Lets an awaited confirm pop-up answer reach the code that asked. */
+  const settle = () => new Promise((r) => setTimeout(r));
+  const toastTexts = () => TestBed.inject(ToastService).toasts().map((t) => t.text);
+
+  /** Answer the confirm pop-up the way a user would, by clicking its button. */
+  function answerDialog(fixture: { detectChanges(): void; nativeElement: HTMLElement }, ok: boolean) {
+    fixture.detectChanges();
+    const dialog = fixture.nativeElement.querySelector('dialog.confirm') as HTMLDialogElement;
+    expect(dialog.hasAttribute('open') || dialog.open).toBe(true);
+    const buttons = dialog.querySelectorAll<HTMLButtonElement>('.actions button');
+    (ok ? buttons[1] : buttons[0]).click();
+    return dialog;
+  }
 
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
@@ -224,30 +239,33 @@ describe('App', () => {
       expect(tab('Interview').textContent).toContain('1');
     });
 
-    it('asks before deleting selected jobs', () => {
+    it('asks in a pop-up before deleting selected jobs', async () => {
       const { fixture, el } = setup();
-      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
       const picks = el.querySelectorAll<HTMLInputElement>('.row-item .pick');
       picks[0].click();
       picks[1].click();
       fixture.detectChanges();
 
       const del = () => el.querySelector<HTMLButtonElement>('.bulk-bar button.danger')!;
-      del().click(); // declined: nothing sent
+      del().click();
+      const dialog = answerDialog(fixture, false); // declined: nothing sent
+      expect(dialog.textContent).toContain('Delete 2 jobs?');
+      await settle();
       fixture.detectChanges();
       http.expectNone((r) => r.url.endsWith('/applications/bulk'));
       expect(el.querySelector('.bulk-bar')!.textContent).toContain('2 selected'); // kept
 
       del().click();
-      expect(confirmSpy).toHaveBeenCalledWith('Delete 2 jobs? This cannot be undone.');
+      answerDialog(fixture, true);
+      await settle();
       const req = http.expectOne((r) => r.url.endsWith('/applications/bulk'));
       expect(req.request.body.action).toBe('DELETE');
       req.flush([]);
       expect(fixture.componentInstance.applications().length).toBe(1);
-      confirmSpy.mockRestore();
+      expect(toastTexts()).toContain('Deleted 2 jobs.');
     });
 
-    it('offers to select jobs with no reply for 30+ days and marks them ghosted', () => {
+    it('offers to select jobs with no reply for 30+ days and marks them ghosted', async () => {
       const fixture = TestBed.createComponent(App);
       fixture.detectChanges();
       flushStartup([
@@ -263,10 +281,12 @@ describe('App', () => {
       fixture.detectChanges();
       const ghost = [...bar.querySelectorAll('button')].find((b) => b.textContent!.includes('Mark ghosted'))!;
       ghost.click();
+      answerDialog(fixture, true);
+      await settle();
       const req = http.expectOne((r) => r.url.endsWith('/applications/bulk'));
       expect(req.request.body).toEqual({ ids: [1], action: 'GHOSTED' });
       req.flush([{ id: 1, company: 'Old', role: 'Dev', status: 'REJECTED', appliedOn: '2020-01-01' }]);
-      expect(fixture.componentInstance.notice()).toBe('Moved 1 job to Rejected as ghosted.');
+      expect(toastTexts()).toContain('Moved 1 job to Rejected as ghosted.');
     });
 
     it('switches to the board and remembers it', () => {
@@ -300,7 +320,7 @@ describe('App', () => {
     // Missing role: refused locally, no request sent.
     const app = fixture.componentInstance;
     app.addDetected(app.detected()[1]);
-    expect(app.error()).toContain('company and role');
+    expect(toastTexts().join()).toContain('company and role');
 
     // Complete suggestion: posted, then moved from the panel onto the board.
     app.addDetected(app.detected()[0]);
@@ -371,7 +391,7 @@ describe('App', () => {
       http.expectOne((r) => r.url.endsWith('/applications/5/replies')).flush([]);
       const app = fixture.componentInstance;
       expect(app.drawer()).toBe('details');
-      expect(app.notice()).toContain('already saved');
+      expect(toastTexts().join()).toContain('already saved');
     });
   });
 
@@ -407,5 +427,52 @@ describe('App', () => {
     // Search finds jobs by contact name too.
     app.query.set('priya');
     expect(app.visible().map((a) => a.id)).toEqual([4]);
+  });
+
+  it('asks before deleting one job, and confirms actions with a toast', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushStartup([{ id: 1, company: 'Acme', role: 'Dev', status: 'APPLIED', starred: false }]);
+    fixture.detectChanges();
+    const app = fixture.componentInstance;
+    const acme = app.applications()[0];
+
+    // Status change: toast says where it went.
+    app.changeStatus(acme, 'INTERVIEW');
+    http.expectOne((r) => r.url.includes('/status')).flush({});
+    expect(toastTexts()).toContain('Moved Acme to Interview.');
+
+    // Delete: Escape-equivalent cancel keeps the job; confirm removes it.
+    app.remove(acme);
+    const dialog = answerDialog(fixture, false);
+    expect(dialog.textContent).toContain('Delete Acme?');
+    await settle();
+    http.expectNone((r) => r.method === 'DELETE');
+
+    app.remove(acme);
+    answerDialog(fixture, true);
+    await settle();
+    http.expectOne((r) => r.method === 'DELETE' && r.url.endsWith('/applications/1')).flush(null);
+    expect(app.applications()).toEqual([]);
+    expect(toastTexts()).toContain('Deleted Acme.');
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.toast')?.textContent).toContain('Moved Acme');
+  });
+
+  it('shows errors as toasts that stay until closed', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    http.expectOne((r) => r.url.endsWith('/api/applications')).flush('down', { status: 500, statusText: 'Error' });
+    http.expectOne((r) => r.url.endsWith('/api/email/status')).flush({ configured: false, connected: false, lastCheckedAt: null, lastError: null });
+    http.expectOne((r) => r.url.endsWith('/api/email/unread')).flush({});
+    http.expectOne((r) => r.url.endsWith('/api/email/detected')).flush([]);
+    fixture.detectChanges();
+
+    const toast = (fixture.nativeElement as HTMLElement).querySelector('.toast.error')!;
+    expect(toast.getAttribute('role')).toBe('alert');
+    expect(toast.textContent).toContain('Is the backend running?');
+    (toast.querySelector('button.close') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.toast')).toBeNull();
   });
 });

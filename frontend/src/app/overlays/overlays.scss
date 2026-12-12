@@ -1,0 +1,90 @@
+/* ---- Toasts ---------------------------------------------------------------- */
+
+.toasts {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.5rem;
+  max-width: min(26rem, calc(100vw - 2.5rem));
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.6rem 0.6rem 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 0.88rem;
+  pointer-events: auto;
+  animation: toast-in 0.18s ease-out;
+
+  --accent: #16a34a;
+  &.info { --accent: var(--primary); }
+  &.error { --accent: var(--danger); }
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.text { flex: 1; min-width: 0; }
+
+.close { padding: 0.1rem 0.4rem; font-size: 0.8rem; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(0.5rem); }
+}
+
+/* ---- Confirm dialog -------------------------------------------------------- */
+
+.confirm {
+  width: min(26rem, calc(100vw - 2rem));
+  padding: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+
+  &::backdrop { background: rgba(15, 17, 21, 0.45); }
+
+  h2 { margin: 0; font-size: 1.05rem; }
+  p { margin: 0.5rem 0 0; color: var(--text-muted); font-size: 0.9rem; }
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+
+.danger-solid {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger);
+
+  &:hover { background: var(--danger); filter: brightness(0.92); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: none; }
+}
