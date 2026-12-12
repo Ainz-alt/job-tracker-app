@@ -81,17 +81,25 @@
       }
     </span>
     <span class="muted hint">
-      {{ view() === 'board' ? 'Click a card for details · drag it to change status' : 'Click a job for details · ☆ to bookmark' }}
+      @switch (view()) {
+        @case ('board') { Click a card for details · drag it to change status }
+        @case ('tabs') { Click a job for details · ☆ to bookmark }
+        @case ('stats') { How your search is going }
+      }
     </span>
     <div class="view-switch" role="group" aria-label="View">
       <button type="button" [class.active]="view() === 'tabs'" [attr.aria-pressed]="view() === 'tabs'"
               (click)="view.set('tabs')">Tabs</button>
       <button type="button" [class.active]="view() === 'board'" [attr.aria-pressed]="view() === 'board'"
               (click)="view.set('board')">Board</button>
+      <button type="button" [class.active]="view() === 'stats'" [attr.aria-pressed]="view() === 'stats'"
+              (click)="view.set('stats')">Stats</button>
     </div>
   </div>
 
-  @if (view() === 'tabs') {
+  @if (view() === 'stats') {
+    <app-stats-view />
+  } @else if (view() === 'tabs') {
     <app-job-list
       [applications]="visible()"
       [unread]="unread()"

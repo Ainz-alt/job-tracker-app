@@ -10,16 +10,17 @@ import {
   StatusHistoryEntry,
 } from './models/job-application';
 import { JobList } from './job-list/job-list';
+import { StatsView } from './stats-view/stats-view';
 import {
   STATUSES, ago, daysSince, jobHref, needsFollowUp, readStored, statusLabel, writeStored,
 } from './job-utils';
 
-type View = 'tabs' | 'board';
-const VIEWS: readonly View[] = ['tabs', 'board'];
+type View = 'tabs' | 'board' | 'stats';
+const VIEWS: readonly View[] = ['tabs', 'board', 'stats'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe, JobList],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: { '(document:keydown.escape)': 'onEscape()' },
@@ -38,7 +39,7 @@ export class App implements OnInit {
   error = signal('');
   query = signal('');
 
-  /** Tabbed list (default) or drag-and-drop board; remembered between visits. */
+  /** Tabbed list (default), drag-and-drop board, or stats; remembered between visits. */
   view = signal<View>(readStored('jt.view', VIEWS, 'tabs'));
 
   /** Side drawer: job details, or the add/edit form. */

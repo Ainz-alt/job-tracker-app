@@ -68,3 +68,20 @@ export interface EmailCheckResult {
   replies: number;
   applications: number;
 }
+
+/** GET /api/stats */
+export interface Stats {
+  total: number;
+  wishlist: number;
+  applied: number;
+  inProgress: number;
+  responded: number;
+  /** 0..1, null until something is applied */
+  responseRate: number | null;
+  avgDaysToResponse: number | null;
+  interviews: number;
+  offers: number;
+  ghosted: number;
+  funnel: { status: ApplicationStatus; count: number }[];
+  weekly: { weekStart: string; count: number }[];
+}

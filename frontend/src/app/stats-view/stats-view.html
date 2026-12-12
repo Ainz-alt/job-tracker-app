@@ -1,0 +1,145 @@
+@if (error()) {
+  <p class="error" role="alert">{{ error() }}</p>
+}
+
+@if (stats(); as s) {
+  @if (s.total === 0) {
+    <p class="empty">No applications yet. Stats appear once you start adding jobs.</p>
+  } @else {
+    <section class="kpis" aria-label="Summary">
+      <div class="tile">
+        <span class="label">Applications</span>
+        <span class="value">{{ s.applied }}</span>
+        <span class="sub">{{ s.wishlist }} more in wishlist</span>
+      </div>
+      <div class="tile">
+        <span class="label">Response rate</span>
+        <span class="value">{{ s.responseRate === null ? '—' : (s.responseRate | percent: '1.0-0') }}</span>
+        <span class="sub">{{ s.responded }} of {{ s.applied }} heard back</span>
+      </div>
+      <div class="tile">
+        <span class="label">Days to first response</span>
+        <span class="value">{{ s.avgDaysToResponse ?? '—' }}</span>
+        <span class="sub">average, reply or status change</span>
+      </div>
+      <div class="tile">
+        <span class="label">In progress</span>
+        <span class="value">{{ s.inProgress }}</span>
+        <span class="sub">applied, assessment or interview</span>
+      </div>
+      <div class="tile">
+        <span class="label">Interviews</span>
+        <span class="value">{{ s.interviews }}</span>
+        <span class="sub">{{ s.offers }} {{ s.offers === 1 ? 'offer' : 'offers' }}</span>
+      </div>
+      <div class="tile">
+        <span class="label">No reply after 30 days</span>
+        <span class="value">{{ s.ghosted }}</span>
+        <span class="sub">still in Applied</span>
+      </div>
+    </section>
+
+    <div class="charts">
+      <!-- Funnel: one hue, stage order kept, count at each bar tip -->
+      <section class="panel chart">
+        <h2>Jobs that reached each stage</h2>
+        <p class="caption">Counts every job that ever got this far, including ones rejected later.</p>
+
+        <div class="funnel" role="list">
+          @for (st of s.funnel; track st.status; let i = $index) {
+            <div class="bar-row" role="listitem" tabindex="0"
+                 [attr.aria-label]="statusLabel(st.status) + ': ' + st.count + ' jobs, ' + (shareOfApplied(st.count) | percent: '1.0-0') + ' of applied'"
+                 (mouseenter)="hoverStage.set(i)" (mouseleave)="hoverStage.set(null)"
+                 (focus)="hoverStage.set(i)" (blur)="hoverStage.set(null)">
+              <span class="bar-label">{{ statusLabel(st.status) }}</span>
+              <div class="bar-track">
+                <div class="bar" [class.zero]="st.count === 0"
+                     [style.width.%]="(st.count / funnelMax()) * 100"></div>
+                <span class="bar-value">{{ st.count }}</span>
+                @if (hoverStage() === i) {
+                  <div class="tooltip" role="tooltip">
+                    <strong>{{ st.count }}</strong>
+                    <span>{{ statusLabel(st.status) }} · {{ shareOfApplied(st.count) | percent: '1.0-0' }} of applied</span>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+
+        <details>
+          <summary>Show data table</summary>
+          <table>
+            <thead><tr><th>Stage</th><th>Jobs</th><th>Of applied</th></tr></thead>
+            <tbody>
+              @for (st of s.funnel; track st.status) {
+                <tr>
+                  <td>{{ statusLabel(st.status) }}</td>
+                  <td>{{ st.count }}</td>
+                  <td>{{ shareOfApplied(st.count) | percent: '1.0-0' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </details>
+      </section>
+
+      <!-- Weekly columns: one series, recessive axis, labels on latest + busiest only -->
+      <section class="panel chart">
+        <h2>Applications per week</h2>
+        <p class="caption">Last 12 weeks, by applied date. Weeks start on Monday.</p>
+
+        <div class="columns-chart">
+          <div class="y-axis" aria-hidden="true">
+            @for (t of weekTicks(); track t) {
+              <span [style.bottom.%]="(t / weekTop()) * 100">{{ t }}</span>
+            }
+          </div>
+          <div class="plot">
+            @for (t of weekTicks(); track t) {
+              <div class="gridline" [style.bottom.%]="(t / weekTop()) * 100" aria-hidden="true"></div>
+            }
+            @for (w of s.weekly; track w.weekStart; let i = $index) {
+              <div class="col-slot" tabindex="0"
+                   [attr.aria-label]="'Week of ' + (w.weekStart | date: 'd MMM') + ': ' + w.count + (w.count === 1 ? ' application' : ' applications')"
+                   (mouseenter)="hoverWeek.set(i)" (mouseleave)="hoverWeek.set(null)"
+                   (focus)="hoverWeek.set(i)" (blur)="hoverWeek.set(null)">
+                <div class="col" [class.zero]="w.count === 0"
+                     [style.height.%]="(w.count / weekTop()) * 100">
+                  @if (labelledWeeks().has(i) && w.count > 0) {
+                    <span class="col-value">{{ w.count }}</span>
+                  }
+                </div>
+                @if (hoverWeek() === i) {
+                  <div class="tooltip" role="tooltip">
+                    <strong>{{ w.count }}</strong>
+                    <span>week of {{ w.weekStart | date: 'd MMM' }}</span>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+          <div class="x-axis" aria-hidden="true">
+            @for (w of s.weekly; track w.weekStart; let i = $index) {
+              <span>{{ showWeekLabel(i, s.weekly.length) ? (w.weekStart | date: 'd MMM') : '' }}</span>
+            }
+          </div>
+        </div>
+
+        <details>
+          <summary>Show data table</summary>
+          <table>
+            <thead><tr><th>Week of</th><th>Applications</th></tr></thead>
+            <tbody>
+              @for (w of s.weekly; track w.weekStart) {
+                <tr><td>{{ w.weekStart | date: 'd MMM y' }}</td><td>{{ w.count }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </details>
+      </section>
+    </div>
+  }
+} @else if (!error()) {
+  <p class="empty">Loading stats…</p>
+}

@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import {
   ApplicationStatus, DetectedApplication, EmailCheckResult, EmailReply, EmailStatus,
-  JobApplication, NewApplication, StatusHistoryEntry,
+  JobApplication, NewApplication, Stats, StatusHistoryEntry,
 } from '../models/job-application';
 
 export const API_ROOT = 'http://localhost:8080/api';
@@ -78,5 +78,9 @@ export class ApplicationApi {
   /** applicationId -> unseen reply count (JSON keys arrive as strings). */
   unreadReplies() {
     return this.http.get<Record<string, number>>(`${API_ROOT}/email/unread`);
+  }
+
+  stats() {
+    return this.http.get<Stats>(`${API_ROOT}/stats`);
   }
 }

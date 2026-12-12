@@ -18,6 +18,15 @@ public interface EmailReplyRepository extends JpaRepository<EmailReply, Long> {
         Long getCount();
     }
 
+    interface FirstReply {
+        Long getApplicationId();
+        java.time.Instant getFirstAt();
+    }
+
+    @Query("select r.applicationId as applicationId, min(r.receivedAt) as firstAt "
+            + "from EmailReply r group by r.applicationId")
+    List<FirstReply> firstReplyByApplication();
+
     @Query("select r.applicationId as applicationId, count(r) as count "
             + "from EmailReply r where r.seen = false group by r.applicationId")
     List<UnreadCount> countUnreadByApplication();
