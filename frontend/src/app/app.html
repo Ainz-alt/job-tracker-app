@@ -4,8 +4,8 @@
     <h1>Job Tracker</h1>
   </div>
 
-  <input class="search" type="search" placeholder="Search company, role, location, notes…"
-         aria-label="Search applications"
+  <input #searchBox class="search" type="search" placeholder="Search company, role, location, notes…" title="Search (/)"
+         aria-label="Search applications" aria-keyshortcuts="/"
          [ngModel]="query()" (ngModelChange)="query.set($event)" />
 
   <div class="topbar-right">
@@ -28,7 +28,10 @@
         </span>
       }
     }
-    <button type="button" class="primary" (click)="openAdd()">+ Add application</button>
+    <button type="button" class="ghost icon" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts"
+            aria-keyshortcuts="?" (click)="shortcutsOpen.set(true)">?</button>
+    <button type="button" class="primary" title="Add application (N)" aria-keyshortcuts="N"
+            (click)="openAdd()">+ Add application</button>
   </div>
 </header>
 
@@ -424,3 +427,4 @@
 }
 
 <app-overlays />
+<app-shortcuts-help [open]="shortcutsOpen()" (closed)="shortcutsOpen.set(false)" />

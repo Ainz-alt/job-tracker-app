@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnInit, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer } from '@angular/platform-browser';
@@ -14,6 +14,8 @@ import { JobList } from './job-list/job-list';
 import { StatsView } from './stats-view/stats-view';
 import { UpNext } from './up-next/up-next';
 import { Overlays } from './overlays/overlays';
+import { ShortcutsHelp } from './shortcuts-help/shortcuts-help';
+import { shortcutFor } from './shortcuts';
 import { ConfirmService } from './services/confirm';
 import { ToastService } from './services/toast';
 import { SAVE_PARAMS, bookmarkletHref, readSavedJob } from './save-job';
@@ -27,10 +29,13 @@ const VIEWS: readonly View[] = ['tabs', 'board', 'stats'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays, ShortcutsHelp],
   templateUrl: './app.html',
   styleUrl: './app.scss',
-  host: { '(document:keydown.escape)': 'onEscape()' },
+  host: {
+    '(document:keydown.escape)': 'onEscape()',
+    '(document:keydown)': 'onKey($event)',
+  },
 })
 export class App implements OnInit {
   private api = inject(ApplicationApi);
@@ -50,6 +55,10 @@ export class App implements OnInit {
 
   /** Tabbed list (default), drag-and-drop board, or stats; remembered between visits. */
   view = signal<View>(readStored('jt.view', VIEWS, 'tabs'));
+
+  /** "?" pop-up listing the keyboard shortcuts. */
+  shortcutsOpen = signal(false);
+  private searchBox = viewChild<ElementRef<HTMLInputElement>>('searchBox');
 
   /** Side drawer: job details, or the add/edit form. */
   drawer = signal<'closed' | 'details' | 'form'>('closed');
@@ -201,7 +210,7 @@ export class App implements OnInit {
   }
 
   onEscape() {
-    if (this.confirm.pending()) return; // Escape closes the pop-up only
+    if (this.confirm.pending() || this.shortcutsOpen()) return; // Escape closes the pop-up only
     if (this.drawer() === 'form') this.cancelForm();
     else this.closeDrawer();
   }
@@ -212,6 +221,31 @@ export class App implements OnInit {
     this.editingId.set(null);
     this.history.set([]);
     this.replies.set([]);
+  }
+
+  /** Single-key shortcuts; see shortcuts.ts. Off in the form so a stray key can't lose typing. */
+  onKey(e: KeyboardEvent) {
+    if (this.confirm.pending() || this.shortcutsOpen() || this.drawer() === 'form') return;
+    const action = shortcutFor(e);
+    if (!action) return;
+    const open = this.drawer() === 'details' ? this.selected() : null;
+    switch (action) {
+      case 'new': this.openAdd(); break;
+      case 'search': {
+        this.closeDrawer();
+        const box = this.searchBox()?.nativeElement;
+        box?.focus();
+        box?.select();
+        break;
+      }
+      case 'star': if (!open) return; this.toggleStar(open); break;
+      case 'edit': if (!open) return; this.startEdit(open); break;
+      case 'view-tabs': this.view.set('tabs'); break;
+      case 'view-board': this.view.set('board'); break;
+      case 'view-stats': this.view.set('stats'); break;
+      case 'help': this.shortcutsOpen.set(true); break;
+    }
+    e.preventDefault(); // e.g. keep "/" out of the search box it just focused
   }
 
   // ---- create / update / delete -------------------------------------------

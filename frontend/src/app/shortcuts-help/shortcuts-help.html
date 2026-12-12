@@ -1,0 +1,17 @@
+<dialog #dialog class="shortcuts" aria-labelledby="shortcuts-title"
+        (cancel)="onCancel($event)" (click)="onBackdrop($event)">
+  <div class="head">
+    <h2 id="shortcuts-title">Keyboard shortcuts</h2>
+    <button type="button" class="ghost icon" aria-label="Close" (click)="closed.emit()">✕</button>
+  </div>
+  <dl>
+    @for (s of shortcuts; track s.action) {
+      <div>
+        <dt>@for (k of s.keys; track k) { <kbd>{{ k.toUpperCase() }}</kbd> }</dt>
+        <dd>{{ s.label }}</dd>
+      </div>
+    }
+    <div><dt><kbd>Esc</kbd></dt><dd>Close the drawer or pop-up</dd></div>
+  </dl>
+  <p class="muted">Shortcuts are off while you're typing in a field.</p>
+</dialog>

@@ -475,4 +475,51 @@ describe('App', () => {
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('.toast')).toBeNull();
   });
+
+  describe('keyboard shortcuts', () => {
+    const press = (k: string) =>
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+    it('opens Add, focuses search, switches views, stars and edits the open job, and shows help', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup([{ id: 1, company: 'Acme', role: 'Dev', status: 'APPLIED', starred: false }]);
+      fixture.detectChanges();
+      const app = fixture.componentInstance;
+      const el = fixture.nativeElement as HTMLElement;
+
+      press('2');
+      expect(app.view()).toBe('board');
+      press('1');
+      expect(app.view()).toBe('tabs');
+
+      press('/');
+      expect(document.activeElement).toBe(el.querySelector('input.search'));
+      (document.activeElement as HTMLElement).blur();
+
+      press('n');
+      expect(app.drawer()).toBe('form');
+      press('3'); // ignored while the form is open: no lost typing
+      expect(app.view()).toBe('tabs');
+      app.cancelForm();
+
+      app.openDetails(app.applications()[0]);
+      http.expectOne((r) => r.url.endsWith('/applications/1/history')).flush([]);
+      http.expectOne((r) => r.url.endsWith('/applications/1/replies')).flush([]);
+      press('s');
+      http.expectOne((r) => r.url.endsWith('/applications/1/star')).flush({});
+      expect(app.applications()[0].starred).toBe(true);
+      press('e');
+      expect(app.drawer()).toBe('form');
+      expect(app.form.company).toBe('Acme');
+      app.cancelForm();
+
+      press('?');
+      fixture.detectChanges();
+      expect(app.shortcutsOpen()).toBe(true);
+      expect(el.querySelector('dialog.shortcuts')?.textContent).toContain('Add a new application');
+      press('n'); // help is open: ignored
+      expect(app.drawer()).toBe('details');
+    });
+  });
 });
