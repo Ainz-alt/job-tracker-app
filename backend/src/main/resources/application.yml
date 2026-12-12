@@ -1,8 +1,10 @@
+# Defaults are for local development; production sets the environment variables
+# (see .env.example and DEPLOY.md).
 spring:
   datasource:
-    url: jdbc:postgresql://localhost:5433/jobtracker
-    username: jobtracker
-    password: jobtracker
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/jobtracker}
+    username: ${DATABASE_USER:jobtracker}
+    password: ${DATABASE_PASSWORD:jobtracker}
   jpa:
     hibernate:
       ddl-auto: validate
@@ -12,20 +14,44 @@ spring:
       "[hibernate.jdbc.time_zone]": UTC
   flyway:
     enabled: true
+  security:
+    oauth2:
+      client:
+        registration:
+          # Sign in with Google. Locally, without these variables, the client id and
+          # secret are read from email.gmail.credentials-file (GoogleClientFileSupport).
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:}
+            client-secret: ${GOOGLE_CLIENT_SECRET:}
+            scope: openid, profile, email
+
+server:
+  # Behind Caddy (production) or the Angular dev proxy: trust X-Forwarded-* so
+  # redirect URIs use the public https address.
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      timeout: 30d
+      cookie:
+        http-only: true
+        same-site: lax
+        secure: ${SESSION_COOKIE_SECURE:false}
+
+app:
+  # Address people open in the browser; the frontend and /api share it.
+  base-url: ${APP_BASE_URL:http://localhost:4200}
+  # Comma-separated emails allowed to sign in. Empty: any Google account.
+  allowed-emails: ${APP_ALLOWED_EMAILS:}
+  # JVM default zone, set by TimeZoneSetup before the DB connects. Must be a
+  # canonical id (Windows Java reports "Asia/Calcutta", which PostgreSQL 16 rejects).
+  time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
 
 email:
-  frontend-url: ${FRONTEND_URL:http://localhost:4200}
   poll-interval: PT15M
   # How far back to look for "you applied" confirmation emails.
   import-lookback-days: 30
   gmail:
-    # OAuth client JSON from Google Cloud Console. Kept outside the repo on purpose.
+    # Local development only: OAuth client JSON from Google Cloud Console, kept outside the repo.
     credentials-file: ${GMAIL_CREDENTIALS_FILE:${user.home}/.job-tracker/credentials.json}
-    tokens-dir: ${user.home}/.job-tracker/tokens
-    # Must match an "Authorized redirect URI" on the Google OAuth client exactly.
-    redirect-uri: ${GMAIL_REDIRECT_URI:http://localhost:8080/api/email/oauth2callback}
-
-app:
-  # JVM default zone, set by TimeZoneSetup before the DB connects. Must be a
-  # canonical id (Windows Java reports "Asia/Calcutta", which PostgreSQL 16 rejects).
-  time-zone: ${APP_TIME_ZONE:Asia/Kolkata}
+    # One token file per user who connected Gmail. Must be on a persistent volume in production.
+    tokens-dir: ${GMAIL_TOKENS_DIR:${user.home}/.job-tracker/tokens}

@@ -1,3 +1,4 @@
+@if (auth.state() === 'in') {
 <header class="topbar">
   <div class="brand">
     <span class="logo" aria-hidden="true">JT</span>
@@ -23,7 +24,7 @@
       } @else if (es.configured) {
         <a class="button" [href]="gmailConnectUrl">Connect Gmail</a>
       } @else {
-        <span class="muted" title="Save your Google OAuth client file as ~/.job-tracker/credentials.json and restart the backend">
+        <span class="muted" title="The server has no Google OAuth client set up">
           Gmail not set up
         </span>
       }
@@ -32,6 +33,7 @@
             aria-keyshortcuts="?" (click)="shortcutsOpen.set(true)">?</button>
     <button type="button" class="primary" title="Add application (N)" aria-keyshortcuts="N"
             (click)="openAdd()">+ Add application</button>
+    <app-account-menu />
   </div>
 </header>
 
@@ -429,6 +431,19 @@
       </div>
     }
   </aside>
+}
+
+} @else if (auth.state() === 'out') {
+  <app-sign-in />
+} @else {
+  <div class="booting" role="status">
+    @if (bootFailed()) {
+      <p>Could not reach the server.</p>
+      <button type="button" class="primary" (click)="start()">Try again</button>
+    } @else {
+      <p>Loading…</p>
+    }
+  </div>
 }
 
 <app-overlays />

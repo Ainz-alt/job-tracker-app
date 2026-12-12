@@ -354,3 +354,13 @@ label {
   gap: 0.35rem 1rem;
   font-size: 0.9rem;
 }
+
+/* Shown while the app asks the server who is signed in. */
+.booting {
+  min-height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  color: #64748b;
+}

@@ -23,13 +23,15 @@ public interface EmailReplyRepository extends JpaRepository<EmailReply, Long> {
         java.time.Instant getFirstAt();
     }
 
-    @Query("select r.applicationId as applicationId, min(r.receivedAt) as firstAt "
-            + "from EmailReply r group by r.applicationId")
-    List<FirstReply> firstReplyByApplication();
+    @Query("select r.applicationId as applicationId, min(r.receivedAt) as firstAt from EmailReply r "
+            + "where r.applicationId in (select a.id from JobApplication a where a.userId = :userId) "
+            + "group by r.applicationId")
+    List<FirstReply> firstReplyByApplication(@Param("userId") Long userId);
 
-    @Query("select r.applicationId as applicationId, count(r) as count "
-            + "from EmailReply r where r.seen = false group by r.applicationId")
-    List<UnreadCount> countUnreadByApplication();
+    @Query("select r.applicationId as applicationId, count(r) as count from EmailReply r "
+            + "where r.seen = false and r.applicationId in "
+            + "(select a.id from JobApplication a where a.userId = :userId) group by r.applicationId")
+    List<UnreadCount> countUnreadByApplication(@Param("userId") Long userId);
 
     @Transactional
     @Modifying
@@ -39,8 +41,10 @@ public interface EmailReplyRepository extends JpaRepository<EmailReply, Long> {
     /** Confirmation emails stored as replies before confirmations were recognized. */
     @Transactional
     @Modifying
-    @Query("delete from EmailReply r where r.gmailMessageId in "
-            + "(select d.gmailMessageId from DetectedApplication d "
-            + "where d.state <> com.vivek.job_tracker.DetectedApplication.State.IGNORED)")
-    int deleteKnownConfirmations();
+    @Query("delete from EmailReply r where "
+            + "r.applicationId in (select a.id from JobApplication a where a.userId = :userId) "
+            + "and r.gmailMessageId in (select d.gmailMessageId from DetectedApplication d "
+            + "where d.userId = :userId "
+            + "and d.state <> com.vivek.job_tracker.DetectedApplication.State.IGNORED)")
+    int deleteKnownConfirmations(@Param("userId") Long userId);
 }

@@ -25,6 +25,10 @@ public class DetectedApplication {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Whose mailbox it was found in. */
+    @Column(name = "user_id", updatable = false)
+    private Long userId;
+
     @Column(nullable = false, unique = true)
     private String gmailMessageId;
 

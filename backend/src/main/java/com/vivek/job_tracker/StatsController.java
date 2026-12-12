@@ -7,13 +7,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class StatsController {
 
     private final StatsService stats;
+    private final CurrentUser user;
 
-    public StatsController(StatsService stats) {
+    public StatsController(StatsService stats, CurrentUser user) {
         this.stats = stats;
+        this.user = user;
     }
 
     @GetMapping("/api/stats")
     public StatsResponse stats() {
-        return stats.stats();
+        return stats.stats(user.id());
     }
 }

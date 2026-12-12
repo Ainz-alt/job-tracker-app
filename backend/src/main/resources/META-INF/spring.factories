@@ -1,2 +1,3 @@
 org.springframework.boot.EnvironmentPostProcessor=\
-com.vivek.job_tracker.TimeZoneSetup
+com.vivek.job_tracker.TimeZoneSetup,\
+com.vivek.job_tracker.GoogleClientFileSupport

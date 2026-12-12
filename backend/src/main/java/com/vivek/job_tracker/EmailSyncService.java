@@ -10,6 +10,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -17,7 +19,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 /**
- * Finds Gmail messages that look like replies about tracked applications.
+ * Finds Gmail messages that look like replies about each user's tracked applications.
  * Only stores them: it never changes an application's status.
  */
 @Service
@@ -30,65 +32,87 @@ public class EmailSyncService {
     private final JobApplicationRepository applications;
     private final EmailReplyRepository replies;
     private final ApplicationImportService importer;
-
-    private volatile Instant lastCheckedAt;
-    private volatile String lastError;
+    private final AppUserRepository users;
+    /** One check at a time per user; different users can run side by side. */
+    private final Map<Long, Object> locks = new ConcurrentHashMap<>();
 
     /** replies: new recruiter replies; applications: new "you applied" suggestions. */
     public record CheckResult(int replies, int applications) {}
 
     public EmailSyncService(GmailAuthService auth, JobApplicationRepository applications,
-                            EmailReplyRepository replies, ApplicationImportService importer) {
+                            EmailReplyRepository replies, ApplicationImportService importer,
+                            AppUserRepository users) {
         this.auth = auth;
         this.applications = applications;
         this.replies = replies;
         this.importer = importer;
+        this.users = users;
     }
 
-    public EmailStatusResponse status() {
-        return new EmailStatusResponse(auth.isConfigured(), auth.isConnected(),
-                lastCheckedAt, lastError);
+    public EmailStatusResponse status(Long userId) {
+        AppUser u = users.findById(userId).orElseThrow();
+        return new EmailStatusResponse(auth.isConfigured(), auth.isConnected(userId),
+                u.getGmailLastCheckedAt(), u.getGmailLastError());
     }
 
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "${email.poll-interval}")
     public void scheduledCheck() {
-        if (!auth.isConnected()) return;
+        java.util.Set<String> keys;
         try {
-            CheckResult r = check();
-            if (r.replies() > 0 || r.applications() > 0) {
-                log.info("Email check: {} new replies, {} new applications found",
-                        r.replies(), r.applications());
-            }
+            keys = auth.connectedKeys();
         } catch (IOException e) {
-            log.warn("Scheduled email check failed: {}", e.getMessage());
+            log.warn("Could not list Gmail connections: {}", e.getMessage());
+            return;
+        }
+        for (String key : keys) {
+            Long userId = GmailAuthService.userIdFromKey(key);
+            if (userId == null || !users.existsById(userId)) continue;
+            try {
+                CheckResult r = check(userId);
+                if (r.replies() > 0 || r.applications() > 0) {
+                    log.info("Email check for user {}: {} new replies, {} new applications found",
+                            userId, r.replies(), r.applications());
+                }
+            } catch (IOException | RuntimeException e) {
+                log.warn("Scheduled email check failed for user {}: {}", userId, e.getMessage());
+            }
         }
     }
 
     /** Runs one sync: confirmations first, so they are not mistaken for replies. */
-    public synchronized CheckResult check() throws IOException {
-        Credential credential = auth.credential();
-        if (credential == null) {
-            throw new IllegalStateException("Gmail is not connected");
-        }
-        Gmail gmail = auth.gmail(credential);
-        try {
-            int found = importer.scan(gmail);
-            replies.deleteKnownConfirmations();
-            int added = 0;
-            for (JobApplication a : applications.findAll()) {
-                if (a.getStatus() == ApplicationStatus.WISHLIST) continue;
-                added += syncApplication(gmail, a);
+    public CheckResult check(Long userId) throws IOException {
+        synchronized (locks.computeIfAbsent(userId, k -> new Object())) {
+            Credential credential = auth.credential(userId);
+            if (credential == null) {
+                throw new IllegalStateException("Gmail is not connected");
             }
-            lastCheckedAt = Instant.now();
-            lastError = null;
-            return new CheckResult(added, found);
-        } catch (IOException e) {
-            lastError = e.getMessage();
-            throw e;
+            Gmail gmail = auth.gmail(credential);
+            try {
+                int found = importer.scan(userId, gmail);
+                replies.deleteKnownConfirmations(userId);
+                int added = 0;
+                for (JobApplication a : applications.findByUserId(userId)) {
+                    if (a.getStatus() == ApplicationStatus.WISHLIST) continue;
+                    added += syncApplication(userId, gmail, a);
+                }
+                recordResult(userId, null);
+                return new CheckResult(added, found);
+            } catch (IOException e) {
+                recordResult(userId, e.getMessage());
+                throw e;
+            }
         }
     }
 
-    private int syncApplication(Gmail gmail, JobApplication a) throws IOException {
+    private void recordResult(Long userId, String error) {
+        users.findById(userId).ifPresent(u -> {
+            if (error == null) u.setGmailLastCheckedAt(Instant.now());
+            u.setGmailLastError(truncate(error, 500));
+            users.save(u);
+        });
+    }
+
+    private int syncApplication(Long userId, Gmail gmail, JobApplication a) throws IOException {
         ListMessagesResponse result = gmail.users().messages().list("me")
                 .setQ(query(a))
                 .setMaxResults(MAX_PER_APPLICATION)
@@ -98,7 +122,7 @@ public class EmailSyncService {
         int added = 0;
         for (Message ref : result.getMessages()) {
             if (replies.existsByApplicationIdAndGmailMessageId(a.getId(), ref.getId())) continue;
-            if (importer.isKnownConfirmation(ref.getId())) continue;
+            if (importer.isKnownConfirmation(userId, ref.getId())) continue;
 
             Message m = gmail.users().messages().get("me", ref.getId())
                     .setFormat("metadata")

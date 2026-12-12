@@ -17,6 +17,9 @@ import { Overlays } from './overlays/overlays';
 import { ShortcutsHelp } from './shortcuts-help/shortcuts-help';
 import { shortcutFor } from './shortcuts';
 import { ImportDialog } from './import-dialog/import-dialog';
+import { SignIn } from './sign-in/sign-in';
+import { AccountMenu } from './account-menu/account-menu';
+import { AuthService } from './services/auth';
 import { ImportPreview, ImportRow, parseCsv, previewImport, toCsv } from './csv';
 import { ConfirmService } from './services/confirm';
 import { ToastService } from './services/toast';
@@ -31,7 +34,7 @@ const VIEWS: readonly View[] = ['tabs', 'board', 'stats'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays, ShortcutsHelp, ImportDialog],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays, ShortcutsHelp, ImportDialog, SignIn, AccountMenu],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: {
@@ -43,6 +46,10 @@ export class App implements OnInit {
   private api = inject(ApplicationApi);
   private toast = inject(ToastService);
   private confirm = inject(ConfirmService);
+  readonly auth = inject(AuthService);
+
+  /** /api/me failed for a reason other than "not signed in" (server down). */
+  bootFailed = signal(false);
 
   readonly statuses = STATUSES;
   readonly statusLabel = statusLabel;
@@ -95,6 +102,7 @@ export class App implements OnInit {
   constructor() {
     // The backend checks Gmail on its own schedule; keep badges fresh without reloading.
     interval(60_000).pipe(takeUntilDestroyed()).subscribe(() => {
+      if (this.auth.state() !== 'in') return;
       this.loadEmailState();
       this.now.set(new Date());
     });
@@ -131,6 +139,21 @@ export class App implements OnInit {
   form = this.emptyForm();
 
   ngOnInit() {
+    this.start();
+  }
+
+  /** Who is signed in? Then load their data; signed out shows the sign-in page. */
+  start() {
+    this.bootFailed.set(false);
+    this.auth.load().subscribe({
+      next: (signedIn) => {
+        if (signedIn) this.loadAll();
+      },
+      error: () => this.bootFailed.set(true),
+    });
+  }
+
+  private loadAll() {
     this.api.list().subscribe({
       next: (data) => {
         this.applications.set(data);
@@ -233,6 +256,7 @@ export class App implements OnInit {
 
   /** Single-key shortcuts; see shortcuts.ts. Off in the form so a stray key can't lose typing. */
   onKey(e: KeyboardEvent) {
+    if (this.auth.state() !== 'in') return;
     if (this.confirm.pending() || this.shortcutsOpen() || this.importPreview() || this.drawer() === 'form') return;
     const action = shortcutFor(e);
     if (!action) return;
@@ -561,7 +585,9 @@ export class App implements OnInit {
   /** Opened by the "Save job" bookmark: pre-fill Add, or show the job if it is already here. */
   private openSavedJob() {
     const url = new URL(window.location.href);
-    const saved = readSavedJob(url.searchParams);
+    // Opened while signed out: the link was kept through the trip to Google.
+    const pending = this.auth.takePendingSave();
+    const saved = readSavedJob(url.searchParams) ?? (pending && readSavedJob(pending));
     if (!saved) return;
     SAVE_PARAMS.forEach((k) => url.searchParams.delete(k));
     window.history.replaceState(null, '', url.pathname + url.search);

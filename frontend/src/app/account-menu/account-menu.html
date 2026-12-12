@@ -1,0 +1,23 @@
+@if (me(); as me) {
+  <button type="button" class="avatar" [attr.aria-expanded]="open()" aria-haspopup="menu"
+          [title]="me.email" aria-label="Account" [disabled]="busy()" (click)="open.set(!open())">
+    @if (me.pictureUrl) {
+      <img [src]="me.pictureUrl" alt="" referrerpolicy="no-referrer" />
+    } @else {
+      {{ initial() }}
+    }
+  </button>
+  @if (open()) {
+    <div class="menu" role="menu">
+      <div class="who">
+        @if (me.name) {
+          <strong>{{ me.name }}</strong>
+        }
+        <span>{{ me.email }}</span>
+      </div>
+      <a role="menuitem" href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+      <button type="button" role="menuitem" (click)="signOut()">Sign out</button>
+      <button type="button" role="menuitem" class="danger" (click)="deleteAccount()">Delete account…</button>
+    </div>
+  }
+}

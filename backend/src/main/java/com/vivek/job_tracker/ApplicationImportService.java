@@ -40,7 +40,7 @@ public class ApplicationImportService {
     }
 
     /** Scans recent mail; returns how many new suggestions were found. */
-    public int scan(Gmail gmail) throws IOException {
+    public int scan(Long userId, Gmail gmail) throws IOException {
         int found = 0;
         int seen = 0;
         String pageToken = null;
@@ -53,8 +53,8 @@ public class ApplicationImportService {
             if (page.getMessages() == null) break;
             for (Message ref : page.getMessages()) {
                 if (++seen > MAX_MESSAGES_PER_SCAN) return found;
-                if (detected.existsByGmailMessageId(ref.getId())) continue;
-                if (store(fetch(gmail, ref.getId()))) found++;
+                if (detected.existsByUserIdAndGmailMessageId(userId, ref.getId())) continue;
+                if (store(userId, fetch(gmail, ref.getId()))) found++;
             }
             pageToken = page.getNextPageToken();
         } while (pageToken != null);
@@ -65,24 +65,24 @@ public class ApplicationImportService {
      * True if the message is a known "you applied" confirmation. IGNORED messages
      * (often rejections that start "thank you for applying") are real replies.
      */
-    public boolean isKnownConfirmation(String gmailMessageId) {
-        return detected.existsByGmailMessageIdAndStateNot(gmailMessageId,
+    public boolean isKnownConfirmation(Long userId, String gmailMessageId) {
+        return detected.existsByUserIdAndGmailMessageIdAndStateNot(userId, gmailMessageId,
                 DetectedApplication.State.IGNORED);
     }
 
     @Transactional(readOnly = true)
-    public List<DetectedApplicationResponse> pending() {
-        return detected.findByStateOrderByAppliedOnDesc(DetectedApplication.State.PENDING)
+    public List<DetectedApplicationResponse> pending(Long userId) {
+        return detected.findByUserIdAndStateOrderByAppliedOnDesc(userId, DetectedApplication.State.PENDING)
                 .stream().map(DetectedApplicationResponse::from).toList();
     }
 
     @Transactional
-    public JobApplicationResponse add(Long id, AddDetectedRequest req) {
-        DetectedApplication d = findPending(id);
+    public JobApplicationResponse add(Long userId, Long id, AddDetectedRequest req) {
+        DetectedApplication d = findPending(userId, id);
         LocalDate appliedOn = req.appliedOn() != null ? req.appliedOn() : d.getAppliedOn();
         String notes = d.getSubject() == null ? "Added from email"
                 : "Added from email: " + d.getSubject();
-        JobApplicationResponse created = applications.create(new JobApplicationRequest(
+        JobApplicationResponse created = applications.create(userId, new JobApplicationRequest(
                 req.company().trim(), req.role().trim(), null, null, null,
                 ApplicationStatus.APPLIED, appliedOn, notes, null, null, null,
                 null, null, null, null, null), "EMAIL");
@@ -92,8 +92,8 @@ public class ApplicationImportService {
     }
 
     @Transactional
-    public void dismiss(Long id) {
-        findPending(id).setState(DetectedApplication.State.DISMISSED);
+    public void dismiss(Long userId, Long id) {
+        findPending(userId, id).setState(DetectedApplication.State.DISMISSED);
     }
 
     String query() {
@@ -113,13 +113,14 @@ public class ApplicationImportService {
     }
 
     /** Saves the message as PENDING or IGNORED; returns true for a new suggestion. */
-    private boolean store(Message m) {
+    private boolean store(Long userId, Message m) {
         String from = header(m, "From");
         String subject = header(m, "Subject");
         Optional<ApplicationEmailParser.Parsed> parsed =
                 ApplicationEmailParser.parse(from, subject, m.getSnippet());
 
         DetectedApplication d = new DetectedApplication();
+        d.setUserId(userId);
         d.setGmailMessageId(m.getId());
         d.setGmailThreadId(m.getThreadId());
         d.setSubject(truncate(subject, 500));
@@ -139,8 +140,8 @@ public class ApplicationImportService {
         return parsed.isPresent();
     }
 
-    private DetectedApplication findPending(Long id) {
-        DetectedApplication d = detected.findById(id).orElseThrow(() ->
+    private DetectedApplication findPending(Long userId, Long id) {
+        DetectedApplication d = detected.findByIdAndUserId(id, userId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Suggestion " + id + " not found"));
         if (d.getState() != DetectedApplication.State.PENDING) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Suggestion " + id + " already handled");

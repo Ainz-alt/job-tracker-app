@@ -40,11 +40,11 @@ public class StatsService {
     }
 
     @Transactional(readOnly = true)
-    public StatsResponse stats() {
-        Map<Long, Instant> firstReply = replies.firstReplyByApplication().stream()
+    public StatsResponse stats(Long userId) {
+        Map<Long, Instant> firstReply = replies.firstReplyByApplication(userId).stream()
                 .collect(Collectors.toMap(EmailReplyRepository.FirstReply::getApplicationId,
                         EmailReplyRepository.FirstReply::getFirstAt));
-        return compute(applications.findAll(), history.findAll(), firstReply,
+        return compute(applications.findByUserId(userId), history.findByUserId(userId), firstReply,
                 LocalDate.now(), ZoneId.systemDefault());
     }
 

@@ -19,6 +19,10 @@ public class JobApplication {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Owner; every query filters on it. */
+    @Column(name = "user_id", updatable = false)
+    private Long userId;
+
     @Column(nullable = false)
     private String company;
 

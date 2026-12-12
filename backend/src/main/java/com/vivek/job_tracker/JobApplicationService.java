@@ -21,13 +21,14 @@ public class JobApplicationService {
         this.historyRepository = historyRepository;
     }
 
-    public JobApplicationResponse create(JobApplicationRequest req) {
-        return create(req, "MANUAL");
+    public JobApplicationResponse create(Long userId, JobApplicationRequest req) {
+        return create(userId, req, "MANUAL");
     }
 
     /** source is recorded in the status history, e.g. MANUAL or EMAIL. */
-    public JobApplicationResponse create(JobApplicationRequest req, String source) {
+    public JobApplicationResponse create(Long userId, JobApplicationRequest req, String source) {
         JobApplication a = new JobApplication();
+        a.setUserId(userId);
         apply(a, req);
         JobApplication saved = repository.save(a);
         recordChange(saved.getId(), null, saved.getStatus(), source);
@@ -35,33 +36,33 @@ public class JobApplicationService {
     }
 
     @Transactional(readOnly = true)
-    public List<JobApplicationResponse> list() {
+    public List<JobApplicationResponse> list(Long userId) {
         // Oldest first, matching the frontend appending new cards; id breaks timestamp ties.
         // Without an explicit order Postgres returns updated rows last, so cards jumped around.
         Sort.TypedSort<JobApplication> by = Sort.sort(JobApplication.class);
         Sort order = by.by(JobApplication::getCreatedAt).ascending()
                 .and(by.by(JobApplication::getId).ascending());
-        return repository.findAll(order)
+        return repository.findByUserId(userId, order)
                 .stream().map(JobApplicationResponse::from).toList();
     }
 
     @Transactional(readOnly = true)
-    public JobApplicationResponse get(Long id) {
-        return JobApplicationResponse.from(find(id));
+    public JobApplicationResponse get(Long userId, Long id) {
+        return JobApplicationResponse.from(find(userId, id));
     }
 
     /** CSV import: every row or none, recorded in history as IMPORT. */
-    public List<JobApplicationResponse> importAll(ImportRequest req) {
+    public List<JobApplicationResponse> importAll(Long userId, ImportRequest req) {
         return req.items().stream().map(item -> {
-            JobApplicationResponse created = create(item.job(), "IMPORT");
+            JobApplicationResponse created = create(userId, item.job(), "IMPORT");
             if (!item.starred()) return created;
-            repository.setStarred(created.id(), true);
-            return JobApplicationResponse.from(find(created.id()));
+            repository.setStarred(userId, List.of(created.id()), true);
+            return JobApplicationResponse.from(find(userId, created.id()));
         }).toList();
     }
 
-    public JobApplicationResponse update(Long id, JobApplicationRequest req) {
-        JobApplication a = find(id);
+    public JobApplicationResponse update(Long userId, Long id, JobApplicationRequest req) {
+        JobApplication a = find(userId, id);
         ApplicationStatus before = a.getStatus();
         apply(a, req);
         if (a.getStatus() != before) {
@@ -70,8 +71,8 @@ public class JobApplicationService {
         return JobApplicationResponse.from(a);
     }
 
-    public JobApplicationResponse updateStatus(Long id, ApplicationStatus status) {
-        JobApplication a = find(id);
+    public JobApplicationResponse updateStatus(Long userId, Long id, ApplicationStatus status) {
+        JobApplication a = find(userId, id);
         ApplicationStatus before = a.getStatus();
         a.setStatus(status);
         if (before != status) {
@@ -80,19 +81,19 @@ public class JobApplicationService {
         return JobApplicationResponse.from(a);
     }
 
-    public JobApplicationResponse setStarred(Long id, boolean starred) {
-        find(id); // 404 if missing
-        repository.setStarred(id, starred);
-        return JobApplicationResponse.from(find(id));
+    public JobApplicationResponse setStarred(Long userId, Long id, boolean starred) {
+        find(userId, id); // 404 if missing or someone else's
+        repository.setStarred(userId, List.of(id), starred);
+        return JobApplicationResponse.from(find(userId, id));
     }
 
     /** Source recorded in status history when a job is marked ghosted. */
     static final String GHOSTED_SOURCE = "GHOSTED";
 
     /** All or nothing: an unknown id fails the whole request. Returns the updated jobs (none for DELETE). */
-    public List<JobApplicationResponse> bulk(BulkRequest req) {
+    public List<JobApplicationResponse> bulk(Long userId, BulkRequest req) {
         List<Long> ids = List.copyOf(new HashSet<>(req.ids()));
-        List<JobApplication> apps = repository.findAllById(ids);
+        List<JobApplication> apps = repository.findByUserIdAndIdIn(userId, ids);
         if (apps.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Some applications were not found");
         }
@@ -102,8 +103,8 @@ public class JobApplicationService {
                 return List.of();
             }
             case STAR, UNSTAR -> {
-                repository.setStarred(ids, req.action() == BulkRequest.Action.STAR);
-                apps = repository.findAllById(ids);
+                repository.setStarred(userId, ids, req.action() == BulkRequest.Action.STAR);
+                apps = repository.findByUserIdAndIdIn(userId, ids);
             }
             case STATUS -> {
                 if (req.status() == null) {
@@ -123,13 +124,13 @@ public class JobApplicationService {
         recordChange(a.getId(), before, to, source);
     }
 
-    public void delete(Long id) {
-        repository.delete(find(id));
+    public void delete(Long userId, Long id) {
+        repository.delete(find(userId, id));
     }
 
     @Transactional(readOnly = true)
-    public List<StatusHistoryResponse> history(Long id) {
-        find(id); // returns 404 if the application doesn't exist
+    public List<StatusHistoryResponse> history(Long userId, Long id) {
+        find(userId, id); // 404 if missing or someone else's
         return historyRepository.findByApplicationIdOrderByChangedAtDesc(id)
                 .stream().map(StatusHistoryResponse::from).toList();
     }
@@ -144,8 +145,9 @@ public class JobApplicationService {
         historyRepository.save(h);
     }
 
-    private JobApplication find(Long id) {
-        return repository.findById(id).orElseThrow(() ->
+    /** Someone else's job looks exactly like a missing one: 404, never 403. */
+    private JobApplication find(Long userId, Long id) {
+        return repository.findByIdAndUserId(id, userId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Application " + id + " not found"));
     }
 

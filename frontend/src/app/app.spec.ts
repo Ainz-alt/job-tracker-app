@@ -1,9 +1,10 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { JobApplication } from './models/job-application';
 import { ToastService } from './services/toast';
+import { authInterceptor } from './services/auth';
 
 describe('App', () => {
   let http: HttpTestingController;
@@ -11,13 +12,14 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting()],
     }).compileComponents();
     http = TestBed.inject(HttpTestingController);
   });
 
   /** Answer the requests the component makes on start-up. */
   function flushStartup(apps: Partial<JobApplication>[] = []) {
+    http.expectOne('/api/me').flush(ME);
     http.expectOne((r) => r.url.endsWith('/api/applications')).flush(apps);
     http.expectOne((r) => r.url.endsWith('/api/email/status')).flush({
       configured: true, connected: false, lastCheckedAt: null, lastError: null,
@@ -25,6 +27,8 @@ describe('App', () => {
     http.expectOne((r) => r.url.endsWith('/api/email/unread')).flush({ '1': 2 });
     http.expectOne((r) => r.url.endsWith('/api/email/detected')).flush(detected);
   }
+
+  const ME = { id: 7, email: 'sam@example.com', name: 'Sam Lee', pictureUrl: null };
 
   let detected: object[] = [];
   beforeEach(() => {
@@ -64,6 +68,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
     flushStartup();
+    fixture.detectChanges();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('h1')?.textContent).toContain('Job Tracker');
   });
@@ -462,6 +467,7 @@ describe('App', () => {
   it('shows errors as toasts that stay until closed', () => {
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    http.expectOne('/api/me').flush(ME);
     http.expectOne((r) => r.url.endsWith('/api/applications')).flush('down', { status: 500, statusText: 'Error' });
     http.expectOne((r) => r.url.endsWith('/api/email/status')).flush({ configured: false, connected: false, lastCheckedAt: null, lastError: null });
     http.expectOne((r) => r.url.endsWith('/api/email/unread')).flush({});
@@ -573,6 +579,115 @@ describe('App', () => {
       click.mockRestore();
       urlApi.createObjectURL = saved.create;
       urlApi.revokeObjectURL = saved.revoke;
+    });
+  });
+
+  describe('sign-in', () => {
+    afterEach(() => sessionStorage.clear());
+
+    it('shows the sign-in page and loads nothing else when signed out', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      http.expectOne('/api/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+      fixture.detectChanges();
+
+      const el = fixture.nativeElement as HTMLElement;
+      const link = el.querySelector<HTMLAnchorElement>('app-sign-in a.google');
+      expect(link?.getAttribute('href')).toBe('/oauth2/authorization/google');
+      expect(el.querySelector('header.topbar')).toBeNull();
+      // http.verify() in afterEach: no job or email requests were made
+    });
+
+    it('offers a retry when the server cannot be reached', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      http.expectOne('/api/me').flush(null, { status: 502, statusText: 'Bad Gateway' });
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('.booting')?.textContent).toContain('Could not reach the server');
+
+      el.querySelector<HTMLButtonElement>('.booting button')!.click();
+      flushStartup();
+      fixture.detectChanges();
+      expect(el.querySelector('header.topbar')).not.toBeNull();
+    });
+
+    it('drops back to the sign-in page when the session expires', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup([{ id: 1, company: 'Acme', role: 'Engineer', status: 'APPLIED' }]);
+      fixture.detectChanges();
+
+      fixture.componentInstance.toggleStar(fixture.componentInstance.applications()[0]);
+      http.expectOne('/api/applications/1/star?starred=true').flush(null, { status: 401, statusText: 'Unauthorized' });
+      fixture.detectChanges();
+      expect((fixture.nativeElement as HTMLElement).querySelector('app-sign-in')).not.toBeNull();
+    });
+
+    it('signs out from the account menu', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      el.querySelector<HTMLButtonElement>('app-account-menu .avatar')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('app-account-menu .who')?.textContent).toContain('sam@example.com');
+
+      const signOut = [...el.querySelectorAll<HTMLButtonElement>('app-account-menu .menu button')]
+        .find((b) => b.textContent!.includes('Sign out'))!;
+      signOut.click();
+      const req = http.expectOne('/api/logout');
+      expect(req.request.method).toBe('POST');
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+      expect(el.querySelector('app-sign-in')).not.toBeNull();
+    });
+
+    it('deletes the account only after the user confirms', async () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const openDelete = () => {
+        el.querySelector<HTMLButtonElement>('app-account-menu .avatar')!.click();
+        fixture.detectChanges();
+        el.querySelector<HTMLButtonElement>('app-account-menu .menu .danger')!.click();
+      };
+
+      openDelete();
+      answerDialog(fixture, false);
+      await settle();
+      http.expectNone('/api/me'); // cancelled: nothing sent
+
+      openDelete();
+      answerDialog(fixture, true);
+      await settle();
+      const req = http.expectOne('/api/me');
+      expect(req.request.method).toBe('DELETE');
+      req.flush(null, { status: 204, statusText: 'No Content' });
+      fixture.detectChanges();
+      expect(el.querySelector('app-sign-in')).not.toBeNull();
+    });
+
+    it('keeps a "Save job" link through sign-in', () => {
+      const search = '?save=1&url=https%3A%2F%2Fjobs.example.com%2F1&title=Engineer&company=Acme';
+      window.history.replaceState(null, '', '/' + search);
+      let fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      http.expectOne('/api/me').flush(null, { status: 401, statusText: 'Unauthorized' });
+      fixture.destroy();
+      expect(sessionStorage.getItem('jt.pendingSave')).toBe(search);
+
+      // Back from Google on a plain "/".
+      window.history.replaceState(null, '', '/');
+      fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup();
+      expect(fixture.componentInstance.drawer()).toBe('form');
+      expect(fixture.componentInstance.form.company).toBe('Acme');
+      expect(sessionStorage.getItem('jt.pendingSave')).toBeNull();
     });
   });
 });

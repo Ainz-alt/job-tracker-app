@@ -2,19 +2,29 @@
 
 [![CI](https://github.com/Ainz-alt/job-tracker-app/actions/workflows/ci.yml/badge.svg)](https://github.com/Ainz-alt/job-tracker-app/actions/workflows/ci.yml)
 
-Personal job-application tracker: Spring Boot + PostgreSQL backend, Angular frontend,
-optional Gmail integration for recruiter replies and "you applied" emails.
+Job-application tracker: Spring Boot + PostgreSQL backend, Angular frontend, Sign in with
+Google (every account sees only its own jobs), optional Gmail integration for recruiter replies
+and "you applied" emails.
 
 ## Run it
 
 ```bash
 docker compose up -d                 # PostgreSQL + daily backups
 cd backend && ./mvnw spring-boot:run # API on http://localhost:8080
-cd frontend && npx ng serve          # app on http://localhost:4200
+cd frontend && npx ng serve          # app on http://localhost:4200 (proxies /api to 8080)
 ```
 
-Gmail (optional): save the Google OAuth client file as `~/.job-tracker/credentials.json`,
-restart the backend, then click **Connect Gmail** in the app.
+Open the app on port 4200, not 8080: the dev server forwards `/api`, `/oauth2` and
+`/login/oauth2` to the backend so everything shares one origin, as it does in production.
+
+Sign-in needs a Google OAuth client (type **Web application**). Either save its JSON file as
+`~/.job-tracker/credentials.json` or set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
+In Google Cloud Console add these **Authorized redirect URIs**:
+
+- `http://localhost:4200/login/oauth2/code/google` (sign-in)
+- `http://localhost:4200/api/email/oauth2callback` (Connect Gmail)
+
+Jobs saved before accounts existed are moved into the first account that signs in.
 
 ## Save jobs from any site
 

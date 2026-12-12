@@ -5,7 +5,8 @@ import {
   JobApplication, NewApplication, Stats, StatusHistoryEntry,
 } from '../models/job-application';
 
-export const API_ROOT = 'http://localhost:8080/api';
+/** Same origin as the page: the dev server proxies it (proxy.conf.json), Caddy in production. */
+export const API_ROOT = '/api';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationApi {

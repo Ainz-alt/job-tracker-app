@@ -1,0 +1,77 @@
+:host {
+  position: relative;
+  display: inline-block;
+}
+
+.avatar {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #4f46e5;
+  color: #fff;
+  font-weight: 700;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px #cbd5e1;
+  cursor: pointer;
+
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 50;
+  min-width: 220px;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgb(15 23 42 / 0.14);
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+
+  a,
+  button {
+    all: unset;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border-radius: 6px;
+    font-size: 14px;
+    color: #1e293b;
+    cursor: pointer;
+
+    &:hover,
+    &:focus-visible {
+      background: #f1f5f9;
+    }
+  }
+
+  .danger {
+    color: #b91c1c;
+  }
+}
+
+.who {
+  padding: 8px 10px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: #64748b;
+  overflow-wrap: anywhere;
+
+  strong {
+    color: #0f172a;
+    font-size: 14px;
+  }
+}
