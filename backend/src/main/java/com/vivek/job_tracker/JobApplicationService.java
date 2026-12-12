@@ -148,8 +148,18 @@ public class JobApplicationService {
         if (r.status() != null) a.setStatus(r.status());
         a.setAppliedOn(r.appliedOn());
         a.setNotes(r.notes());
-        a.setNextStep(r.nextStep() == null || r.nextStep().isBlank() ? null : r.nextStep().trim());
+        a.setNextStep(clean(r.nextStep()));
         a.setNextStepAt(r.nextStepAt());
         a.setFollowUpOn(r.followUpOn());
+        a.setContactName(clean(r.contactName()));
+        a.setContactEmail(clean(r.contactEmail()));
+        a.setContactPhone(clean(r.contactPhone()));
+        a.setContactUrl(clean(r.contactUrl()));
+        a.setResumeVersion(clean(r.resumeVersion()));
+    }
+
+    /** Trimmed, with blank stored as null. */
+    private static String clean(String s) {
+        return s == null || s.isBlank() ? null : s.trim();
     }
 }

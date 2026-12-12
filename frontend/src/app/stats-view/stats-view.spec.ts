@@ -29,6 +29,7 @@ describe('StatsView', () => {
       { status: 'INTERVIEW', count: 3 }, { status: 'OFFER', count: 1 },
     ],
     weekly,
+    byResume: [],
   };
 
   function render(data: Stats) {
@@ -76,6 +77,19 @@ describe('StatsView', () => {
     row.dispatchEvent(new Event('blur'));
     fixture.detectChanges();
     expect(row.querySelector('.tooltip')).toBeNull();
+  });
+
+  it('lists replies per resume version only when versions were noted', () => {
+    expect(render(sample).el.querySelector('.resume-table')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const { el } = render({ ...sample, byResume: [
+      { version: 'Backend v3', applied: 4, responded: 3 },
+      { version: 'Fullstack', applied: 2, responded: 0 },
+    ] });
+    const rows = [...el.querySelectorAll('.resume-table tbody tr')]
+      .map((r) => [...r.querySelectorAll('td')].map((td) => td.textContent!.trim()));
+    expect(rows).toEqual([['Backend v3', '4', '3', '75%'], ['Fullstack', '2', '0', '0%']]);
   });
 
   it('has an empty state with no data', () => {

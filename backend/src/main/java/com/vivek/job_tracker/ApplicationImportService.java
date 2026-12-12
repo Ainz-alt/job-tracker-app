@@ -84,7 +84,8 @@ public class ApplicationImportService {
                 : "Added from email: " + d.getSubject();
         JobApplicationResponse created = applications.create(new JobApplicationRequest(
                 req.company().trim(), req.role().trim(), null, null, null,
-                ApplicationStatus.APPLIED, appliedOn, notes, null, null, null), "EMAIL");
+                ApplicationStatus.APPLIED, appliedOn, notes, null, null, null,
+                null, null, null, null, null), "EMAIL");
         d.setState(DetectedApplication.State.ADDED);
         d.setApplicationId(created.id());
         return created;

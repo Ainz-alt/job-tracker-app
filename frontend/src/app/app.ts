@@ -84,7 +84,7 @@ export class App implements OnInit {
     const q = this.query().trim().toLowerCase();
     if (!q) return this.applications();
     return this.applications().filter((a) =>
-      [a.company, a.role, a.location, a.notes].some((f) => f?.toLowerCase().includes(q)),
+      [a.company, a.role, a.location, a.notes, a.contactName, a.resumeVersion].some((f) => f?.toLowerCase().includes(q)),
     );
   });
 
@@ -100,6 +100,12 @@ export class App implements OnInit {
   /** Recomputed with the list; the clock tick keeps "Today" right past midnight. */
   private now = signal(new Date());
   upNext = computed(() => agenda(this.applications(), this.now()));
+
+  /** Resume versions used so far, offered as suggestions in the form. */
+  resumeVersions = computed(() =>
+    [...new Set(this.applications().map((a) => a.resumeVersion?.trim()).filter((v): v is string => !!v))]
+      .sort((a, b) => a.localeCompare(b)),
+  );
 
   form = this.emptyForm();
 
@@ -170,6 +176,11 @@ export class App implements OnInit {
       nextStep: a.nextStep ?? '',
       nextStepAt: toLocalInput(a.nextStepAt),
       followUpOn: a.followUpOn ?? '',
+      contactName: a.contactName ?? '',
+      contactEmail: a.contactEmail ?? '',
+      contactPhone: a.contactPhone ?? '',
+      contactUrl: a.contactUrl ?? '',
+      resumeVersion: a.resumeVersion ?? '',
     };
     this.error.set('');
     this.drawer.set('form');
@@ -205,6 +216,11 @@ export class App implements OnInit {
       this.error.set('Company and role are required.');
       return;
     }
+    const email = f.contactEmail.trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.error.set('The contact email does not look right.');
+      return;
+    }
     this.error.set('');
 
     const body = {
@@ -219,6 +235,11 @@ export class App implements OnInit {
       nextStep: f.nextStep.trim() || undefined,
       nextStepAt: fromLocalInput(f.nextStepAt),
       followUpOn: f.followUpOn || undefined,
+      contactName: f.contactName.trim() || undefined,
+      contactEmail: f.contactEmail.trim() || undefined,
+      contactPhone: f.contactPhone.trim() || undefined,
+      contactUrl: f.contactUrl.trim() || undefined,
+      resumeVersion: f.resumeVersion.trim() || undefined,
     };
 
     const id = this.editingId();
@@ -478,6 +499,11 @@ export class App implements OnInit {
       nextStep: '',
       nextStepAt: '',
       followUpOn: '',
+      contactName: '',
+      contactEmail: '',
+      contactPhone: '',
+      contactUrl: '',
+      resumeVersion: '',
     };
   }
 }

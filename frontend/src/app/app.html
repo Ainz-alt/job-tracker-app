@@ -243,12 +243,44 @@
               <input name="salaryRange" [(ngModel)]="form.salaryRange" placeholder="e.g. ₹12–15 LPA" />
             </label>
           </div>
-          <label>Job link
-            <input name="jobUrl" [(ngModel)]="form.jobUrl" placeholder="https://…" />
-          </label>
+          <div class="row">
+            <label>Job link
+              <input name="jobUrl" [(ngModel)]="form.jobUrl" placeholder="https://…" />
+            </label>
+            <label>Resume sent
+              <input name="resumeVersion" [(ngModel)]="form.resumeVersion" list="resume-versions"
+                     maxlength="100" placeholder="e.g. Backend v3" />
+              <datalist id="resume-versions">
+                @for (v of resumeVersions(); track v) {
+                  <option [value]="v"></option>
+                }
+              </datalist>
+            </label>
+          </div>
+          <fieldset class="form-group">
+            <legend>Recruiter / contact</legend>
+            <div class="row">
+              <label>Name
+                <input name="contactName" [(ngModel)]="form.contactName" maxlength="200" placeholder="e.g. Priya Sharma" />
+              </label>
+              <label>Email
+                <input name="contactEmail" type="email" [(ngModel)]="form.contactEmail" maxlength="320"
+                       placeholder="priya@acme.com" />
+              </label>
+            </div>
+            <div class="row">
+              <label>Phone
+                <input name="contactPhone" type="tel" [(ngModel)]="form.contactPhone" maxlength="50" />
+              </label>
+              <label>Profile link
+                <input name="contactUrl" [(ngModel)]="form.contactUrl" maxlength="500" placeholder="LinkedIn URL" />
+              </label>
+            </div>
+            <small class="muted">Replies from this email are linked to the job too.</small>
+          </fieldset>
           <label>Notes
             <textarea name="notes" rows="7" [(ngModel)]="form.notes"
-                      placeholder="Recruiter name, referral, interview prep, questions to ask…"></textarea>
+                      placeholder="Referral, interview prep, questions to ask…"></textarea>
           </label>
           @if (error()) {
             <p class="error" role="alert">{{ error() }}</p>
@@ -326,9 +358,26 @@
               } @else { — }
             </dd>
           </div>
+          <div><dt>Resume sent</dt><dd>{{ a.resumeVersion || '—' }}</dd></div>
           <div><dt>Added</dt><dd>{{ a.createdAt | date: 'd MMM y' }}</dd></div>
           <div><dt>Last updated</dt><dd>{{ a.updatedAt | date: 'd MMM y, h:mm a' }}</dd></div>
         </dl>
+
+        @if (a.contactName || a.contactEmail || a.contactPhone || a.contactUrl) {
+          <h3>Contact</h3>
+          <div class="contact-card">
+            <strong>{{ a.contactName || 'Recruiter' }}</strong>
+            @if (a.contactEmail) {
+              <a [href]="'mailto:' + a.contactEmail">{{ a.contactEmail }}</a>
+            }
+            @if (a.contactPhone) {
+              <a [href]="'tel:' + a.contactPhone">{{ a.contactPhone }}</a>
+            }
+            @if (a.contactUrl) {
+              <a [href]="jobHref(a.contactUrl)" target="_blank" rel="noopener">Profile ↗</a>
+            }
+          </div>
+        }
 
         @if (needsFollowUp(a)) {
           <p class="nudge">It's been {{ daysSince(a.appliedOn!) }} days since you applied. Worth a follow-up?</p>

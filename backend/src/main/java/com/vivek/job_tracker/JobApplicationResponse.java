@@ -16,6 +16,11 @@ public record JobApplicationResponse(
         String nextStep,
         Instant nextStepAt,
         LocalDate followUpOn,
+        String contactName,
+        String contactEmail,
+        String contactPhone,
+        String contactUrl,
+        String resumeVersion,
         boolean starred,
         Instant createdAt,
         Instant updatedAt) {
@@ -24,6 +29,7 @@ public record JobApplicationResponse(
         return new JobApplicationResponse(a.getId(), a.getCompany(), a.getRole(),
                 a.getJobUrl(), a.getLocation(), a.getSalaryRange(), a.getStatus(),
                 a.getAppliedOn(), a.getNotes(), a.getNextStep(), a.getNextStepAt(),
-                a.getFollowUpOn(), a.isStarred(), a.getCreatedAt(), a.getUpdatedAt());
+                a.getFollowUpOn(), a.getContactName(), a.getContactEmail(), a.getContactPhone(),
+                a.getContactUrl(), a.getResumeVersion(), a.isStarred(), a.getCreatedAt(), a.getUpdatedAt());
     }
 }

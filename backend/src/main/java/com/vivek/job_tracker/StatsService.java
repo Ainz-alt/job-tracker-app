@@ -10,6 +10,7 @@ import java.time.temporal.ChronoUnit;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,7 @@ public class StatsService {
         int timedCount = 0;
         LocalDate firstWeek = monday(today).minusWeeks(WEEKS - 1);
         int[] weekly = new int[WEEKS];
+        Map<String, int[]> resumes = new HashMap<>(); // version -> {applied, responded}
 
         for (JobApplication a : apps) {
             List<Statushistory> h = historyByApp.getOrDefault(a.getId(), List.of());
@@ -87,6 +89,13 @@ public class StatsService {
                     || firstReply.containsKey(a.getId());
             if (hasResponse) responded++;
 
+            String resume = a.getResumeVersion() == null ? "" : a.getResumeVersion().trim();
+            if (!resume.isEmpty()) {
+                int[] r = resumes.computeIfAbsent(resume, k -> new int[2]);
+                r[0]++;
+                if (hasResponse) r[1]++;
+            }
+
             Optional<Instant> responseAt = firstResponse(h, firstReply.get(a.getId()));
             if (responseAt.isPresent()) {
                 LocalDate respondedOn = LocalDate.ofInstant(responseAt.get(), zone);
@@ -112,7 +121,12 @@ public class StatsService {
                         new StatsResponse.Stage(ASSESSMENT, assessment),
                         new StatsResponse.Stage(INTERVIEW, interviews),
                         new StatsResponse.Stage(OFFER, offers)),
-                weeks);
+                weeks,
+                resumes.entrySet().stream()
+                        .map(e -> new StatsResponse.ResumeStat(e.getKey(), e.getValue()[0], e.getValue()[1]))
+                        .sorted(Comparator.comparingInt(StatsResponse.ResumeStat::applied).reversed()
+                                .thenComparing(StatsResponse.ResumeStat::version))
+                        .toList());
     }
 
     /** appliedOn, else the day it first entered APPLIED, else creation day if it left WISHLIST. */

@@ -125,14 +125,18 @@ public class EmailSyncService {
         return added;
     }
 
-    /** Messages since the application date whose sender or subject names the company. */
+    /** Messages since the application date whose sender or subject names the company, or from the contact. */
     static String query(JobApplication a) {
         LocalDate since = a.getAppliedOn() != null
                 ? a.getAppliedOn()
                 : LocalDate.ofInstant(a.getCreatedAt(), ZoneId.systemDefault());
         long after = since.minusDays(1).atStartOfDay(ZoneId.systemDefault()).toEpochSecond();
         String company = a.getCompany().replace("\"", "").trim();
-        return "{from:\"" + company + "\" subject:\"" + company + "\"}"
+        // Only characters an email address can have, so it can't change the query's meaning.
+        String contact = a.getContactEmail() == null ? ""
+                : a.getContactEmail().replaceAll("[^A-Za-z0-9._%+@-]", "");
+        return "{from:\"" + company + "\" subject:\"" + company + "\""
+                + (contact.contains("@") ? " from:" + contact : "") + "}"
                 + " after:" + after
                 + " -from:me -category:promotions -category:social -category:forums";
     }

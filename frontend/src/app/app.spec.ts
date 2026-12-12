@@ -374,4 +374,38 @@ describe('App', () => {
       expect(app.notice()).toContain('already saved');
     });
   });
+
+  it('saves contact and resume, suggests used versions, and checks the email', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    flushStartup([
+      { id: 1, company: 'Acme', role: 'Dev', status: 'APPLIED', resumeVersion: 'Backend v3' },
+      { id: 2, company: 'Globex', role: 'Dev', status: 'APPLIED', resumeVersion: 'Backend v3' },
+      { id: 3, company: 'Hooli', role: 'Dev', status: 'APPLIED', resumeVersion: 'Data v1' },
+    ]);
+    const app = fixture.componentInstance;
+    expect(app.resumeVersions()).toEqual(['Backend v3', 'Data v1']);
+
+    app.openAdd();
+    Object.assign(app.form, {
+      company: 'Initech', role: 'SRE', resumeVersion: ' Backend v3 ',
+      contactName: 'Priya', contactEmail: 'priya@', contactPhone: '+91 98765 43210',
+    });
+    app.save();
+    expect(app.error()).toContain('contact email');
+
+    app.form.contactEmail = 'priya@initech.com';
+    app.save();
+    const req = http.expectOne((r) => r.method === 'POST' && r.url.endsWith('/api/applications'));
+    expect(req.request.body).toEqual(expect.objectContaining({
+      resumeVersion: 'Backend v3', contactName: 'Priya', contactEmail: 'priya@initech.com',
+      contactPhone: '+91 98765 43210', contactUrl: undefined,
+    }));
+    req.flush({ id: 4, company: 'Initech', role: 'SRE', status: 'APPLIED', contactName: 'Priya',
+      contactEmail: 'priya@initech.com' });
+
+    // Search finds jobs by contact name too.
+    app.query.set('priya');
+    expect(app.visible().map((a) => a.id)).toEqual([4]);
+  });
 });

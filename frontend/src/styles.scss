@@ -331,3 +331,26 @@ label {
     cursor: grab;
   }
 }
+
+/* Titled group of fields in the drawer form. */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  legend { padding: 0 0.35rem; font-size: 0.8rem; font-weight: 600; color: var(--text-muted); }
+  small { font-size: 0.75rem; }
+}
+
+/* Contact in the details drawer: name, then links. */
+.contact-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 1rem;
+  font-size: 0.9rem;
+}

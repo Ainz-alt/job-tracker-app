@@ -43,6 +43,21 @@ public class JobApplication {
     /** Date the user wants to be reminded to follow up. */
     private LocalDate followUpOn;
 
+    /** Recruiter or hiring contact for this job. */
+    @Column(length = 200)
+    private String contactName;
+    @Column(length = 320)
+    private String contactEmail;
+    @Column(length = 50)
+    private String contactPhone;
+    /** e.g. their LinkedIn profile */
+    @Column(length = 500)
+    private String contactUrl;
+
+    /** Which resume was sent, e.g. "Backend v3". */
+    @Column(length = 100)
+    private String resumeVersion;
+
     @Column(columnDefinition = "TEXT")
     private String notes;
 

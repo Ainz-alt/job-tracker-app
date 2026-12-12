@@ -23,4 +23,18 @@ class EmailSyncServiceTest {
                 .contains("-from:me")
                 .contains("-category:promotions");
     }
+
+    @Test
+    void queryAlsoMatchesTheContactsAddressStrippedOfQuerySyntax() {
+        JobApplication a = new JobApplication();
+        a.setCompany("Acme");
+        a.setAppliedOn(LocalDate.of(2026, 12, 1));
+        a.setContactEmail("priya@talent-agency.io} OR {x");
+
+        assertThat(EmailSyncService.query(a))
+                .startsWith("{from:\"Acme\" subject:\"Acme\" from:priya@talent-agency.ioORx}");
+
+        a.setContactEmail(null);
+        assertThat(EmailSyncService.query(a)).startsWith("{from:\"Acme\" subject:\"Acme\"}");
+    }
 }

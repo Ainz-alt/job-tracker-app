@@ -139,6 +139,26 @@
         </details>
       </section>
     </div>
+
+    @if (s.byResume.length) {
+      <section class="panel chart">
+        <h2>Replies by resume version</h2>
+        <p class="caption">Applied jobs where you noted the resume you sent. With only a few jobs per version, one reply moves the rate a lot.</p>
+        <table class="resume-table">
+          <thead><tr><th>Resume</th><th>Applied</th><th>Heard back</th><th>Response rate</th></tr></thead>
+          <tbody>
+            @for (r of s.byResume; track r.version) {
+              <tr>
+                <td>{{ r.version }}</td>
+                <td>{{ r.applied }}</td>
+                <td>{{ r.responded }}</td>
+                <td>{{ r.responded / r.applied | percent: '1.0-0' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
   }
 } @else if (!error()) {
   <p class="empty">Loading stats…</p>

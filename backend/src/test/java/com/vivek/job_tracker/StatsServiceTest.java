@@ -114,6 +114,27 @@ class StatsServiceTest {
     }
 
     @Test
+    void groupsResponsesByResumeVersion() {
+        List<JobApplication> apps = new ArrayList<>(List.of(
+                app(1, INTERVIEW, "2026-12-01", "2026-12-01"),
+                app(2, APPLIED, "2026-12-01", "2026-12-01"),
+                app(3, APPLIED, "2026-12-02", "2026-12-02"),
+                app(4, ASSESSMENT, "2026-12-03", "2026-12-03"),
+                app(5, WISHLIST, null, "2026-12-03")));       // not applied: left out
+        apps.get(0).setResumeVersion("Backend v3");
+        apps.get(1).setResumeVersion(" Backend v3 ");
+        apps.get(2).setResumeVersion("Fullstack");
+        apps.get(4).setResumeVersion("Fullstack");
+        // 4 has no version: left out
+
+        StatsResponse s = StatsService.compute(apps, history, Map.of(), TODAY, ZoneOffset.UTC);
+
+        assertThat(s.byResume()).containsExactly(
+                new StatsResponse.ResumeStat("Backend v3", 2, 1),
+                new StatsResponse.ResumeStat("Fullstack", 1, 0));
+    }
+
+    @Test
     void emptyDataHasNoRates() {
         StatsResponse s = StatsService.compute(List.of(), List.of(), Map.of(), TODAY, ZoneOffset.UTC);
         assertThat(s.responseRate()).isNull();

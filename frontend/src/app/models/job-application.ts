@@ -17,6 +17,13 @@ export interface JobApplication {
   nextStepAt?: string | null;
   /** yyyy-MM-dd reminder date */
   followUpOn?: string | null;
+  contactName?: string | null;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  /** e.g. LinkedIn profile */
+  contactUrl?: string | null;
+  /** Which resume was sent, e.g. "Backend v3" */
+  resumeVersion?: string | null;
   starred: boolean;
   createdAt: string;
   updatedAt: string;
@@ -34,6 +41,11 @@ export interface NewApplication {
   nextStep?: string;
   nextStepAt?: string;
   followUpOn?: string;
+  contactName?: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  contactUrl?: string;
+  resumeVersion?: string;
 }
 
 export interface StatusHistoryEntry {
@@ -102,4 +114,6 @@ export interface Stats {
   ghosted: number;
   funnel: { status: ApplicationStatus; count: number }[];
   weekly: { weekStart: string; count: number }[];
+  /** Most used first; only applied jobs with a resume version. */
+  byResume: { version: string; applied: number; responded: number }[];
 }

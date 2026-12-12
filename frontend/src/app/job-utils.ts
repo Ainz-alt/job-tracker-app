@@ -141,6 +141,11 @@ export function toRequest(a: JobApplication, changes: Partial<NewApplication> = 
     nextStep: opt(a.nextStep),
     nextStepAt: opt(a.nextStepAt),
     followUpOn: opt(a.followUpOn),
+    contactName: opt(a.contactName),
+    contactEmail: opt(a.contactEmail),
+    contactPhone: opt(a.contactPhone),
+    contactUrl: opt(a.contactUrl),
+    resumeVersion: opt(a.resumeVersion),
     ...changes,
   };
 }
