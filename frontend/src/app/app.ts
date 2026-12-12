@@ -16,12 +16,14 @@ import { UpNext } from './up-next/up-next';
 import { Overlays } from './overlays/overlays';
 import { ShortcutsHelp } from './shortcuts-help/shortcuts-help';
 import { shortcutFor } from './shortcuts';
+import { ImportDialog } from './import-dialog/import-dialog';
+import { ImportPreview, ImportRow, parseCsv, previewImport, toCsv } from './csv';
 import { ConfirmService } from './services/confirm';
 import { ToastService } from './services/toast';
 import { SAVE_PARAMS, bookmarkletHref, readSavedJob } from './save-job';
 import {
   AgendaItem, STATUSES, agenda, ago, daysSince, fromLocalInput, jobHref, needsFollowUp,
-  readStored, statusLabel, toLocalInput, toRequest, writeStored,
+  localDate, readStored, statusLabel, toLocalInput, toRequest, writeStored,
 } from './job-utils';
 
 type View = 'tabs' | 'board' | 'stats';
@@ -29,7 +31,7 @@ const VIEWS: readonly View[] = ['tabs', 'board', 'stats'];
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays, ShortcutsHelp],
+  imports: [FormsModule, DragDropModule, DatePipe, JobList, StatsView, UpNext, Overlays, ShortcutsHelp, ImportDialog],
   templateUrl: './app.html',
   styleUrl: './app.scss',
   host: {
@@ -55,6 +57,12 @@ export class App implements OnInit {
 
   /** Tabbed list (default), drag-and-drop board, or stats; remembered between visits. */
   view = signal<View>(readStored('jt.view', VIEWS, 'tabs'));
+
+  /** CSV import: the parsed file waiting for the user's go-ahead. */
+  importPreview = signal<ImportPreview | null>(null);
+  importFileName = signal('');
+  importing = signal(false);
+  private fileInput = viewChild<ElementRef<HTMLInputElement>>('fileInput');
 
   /** "?" pop-up listing the keyboard shortcuts. */
   shortcutsOpen = signal(false);
@@ -210,7 +218,7 @@ export class App implements OnInit {
   }
 
   onEscape() {
-    if (this.confirm.pending() || this.shortcutsOpen()) return; // Escape closes the pop-up only
+    if (this.confirm.pending() || this.shortcutsOpen() || this.importPreview()) return; // Escape closes the pop-up only
     if (this.drawer() === 'form') this.cancelForm();
     else this.closeDrawer();
   }
@@ -225,7 +233,7 @@ export class App implements OnInit {
 
   /** Single-key shortcuts; see shortcuts.ts. Off in the form so a stray key can't lose typing. */
   onKey(e: KeyboardEvent) {
-    if (this.confirm.pending() || this.shortcutsOpen() || this.drawer() === 'form') return;
+    if (this.confirm.pending() || this.shortcutsOpen() || this.importPreview() || this.drawer() === 'form') return;
     const action = shortcutFor(e);
     if (!action) return;
     const open = this.drawer() === 'details' ? this.selected() : null;
@@ -393,6 +401,60 @@ export class App implements OnInit {
         this.toast.show(`${what} for ${a.company} marked done.`);
       },
       error: () => this.toast.error('Could not update the application.'),
+    });
+  }
+
+  // ---- CSV -----------------------------------------------------------------
+
+  exportCsv() {
+    const apps = this.applications();
+    if (!apps.length) {
+      this.toast.show('Nothing to export yet.', 'info');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([toCsv(apps)], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `job-tracker-${localDate(new Date())}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url));
+    this.toast.show(`Exported ${apps.length} ${apps.length === 1 ? 'job' : 'jobs'}.`);
+  }
+
+  pickImportFile() {
+    this.fileInput()?.nativeElement.click();
+  }
+
+  async onImportFile(event: Event) {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // picking the same file again should still fire
+    if (!file) return;
+    if (file.size > 5_000_000) {
+      this.toast.error('That file is over 5 MB, too big for a job list.');
+      return;
+    }
+    try {
+      this.importFileName.set(file.name);
+      this.importPreview.set(previewImport(parseCsv(await file.text()), this.applications()));
+    } catch {
+      this.toast.error('Could not read that file.');
+    }
+  }
+
+  runImport(rows: ImportRow[]) {
+    this.importing.set(true);
+    this.api.importJobs(rows.map((r) => ({ job: r.job, starred: r.starred }))).subscribe({
+      next: (created) => {
+        this.applications.update((list) => [...list, ...created]);
+        this.importing.set(false);
+        this.importPreview.set(null);
+        this.toast.show(`Imported ${created.length} ${created.length === 1 ? 'job' : 'jobs'}.`);
+      },
+      error: () => {
+        this.importing.set(false);
+        this.toast.error('Import failed. Nothing was saved.');
+      },
     });
   }
 

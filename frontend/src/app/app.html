@@ -83,6 +83,11 @@
         @case ('stats') { How your search is going }
       }
     </span>
+    <div class="data-actions">
+      <button type="button" class="ghost small" (click)="pickImportFile()">Import CSV</button>
+      <button type="button" class="ghost small" (click)="exportCsv()">Export CSV</button>
+      <input #fileInput type="file" accept=".csv,text/csv" hidden (change)="onImportFile($event)" />
+    </div>
     <div class="view-switch" role="group" aria-label="View">
       <button type="button" [class.active]="view() === 'tabs'" [attr.aria-pressed]="view() === 'tabs'"
               (click)="view.set('tabs')">Tabs</button>
@@ -428,3 +433,5 @@
 
 <app-overlays />
 <app-shortcuts-help [open]="shortcutsOpen()" (closed)="shortcutsOpen.set(false)" />
+<app-import-dialog [preview]="importPreview()" [fileName]="importFileName()" [busy]="importing()"
+                   (confirmed)="runImport($event)" (closed)="importPreview.set(null)" />

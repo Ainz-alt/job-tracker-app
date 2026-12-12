@@ -7,11 +7,11 @@ import java.time.Instant;
 import java.time.LocalDate;
 
 public record JobApplicationRequest(
-        @NotBlank String company,
-        @NotBlank String role,
-        String jobUrl,
-        String location,
-        String salaryRange,
+        @NotBlank @Size(max = 150) String company,
+        @NotBlank @Size(max = 150) String role,
+        @Size(max = 500) String jobUrl,
+        @Size(max = 100) String location,
+        @Size(max = 50) String salaryRange,
         ApplicationStatus status,
         LocalDate appliedOn,
         String notes,

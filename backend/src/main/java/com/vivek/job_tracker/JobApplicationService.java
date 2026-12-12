@@ -50,6 +50,16 @@ public class JobApplicationService {
         return JobApplicationResponse.from(find(id));
     }
 
+    /** CSV import: every row or none, recorded in history as IMPORT. */
+    public List<JobApplicationResponse> importAll(ImportRequest req) {
+        return req.items().stream().map(item -> {
+            JobApplicationResponse created = create(item.job(), "IMPORT");
+            if (!item.starred()) return created;
+            repository.setStarred(created.id(), true);
+            return JobApplicationResponse.from(find(created.id()));
+        }).toList();
+    }
+
     public JobApplicationResponse update(Long id, JobApplicationRequest req) {
         JobApplication a = find(id);
         ApplicationStatus before = a.getStatus();

@@ -22,6 +22,14 @@ bookmark: the tracker opens in a new tab with a Wishlist entry filled in from th
 check and add. Text you highlight on the page goes into the notes. A job whose link is already
 saved opens instead of being added twice.
 
+## Import and export
+
+**Export CSV** (above the job list) downloads every job as a spreadsheet file that opens in Excel or
+Google Sheets. **Import CSV** reads such a file, or one from another tracker: the first row must
+name at least a company and a role column (`Company`, `Position`, ...). You see a preview first:
+rows without a company or role are skipped, and jobs already in the tracker are left out unless you
+tick the box. Dates like `2026-12-05`, `05/12/2026` (day first) and `5 Dec 2026` are understood.
+
 ## Backups
 
 The `backup` service writes a compressed dump to `./backups/` when it starts and then

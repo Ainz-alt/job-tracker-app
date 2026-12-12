@@ -53,6 +53,12 @@ public class JobApplicationController {
         return service.setStarred(id, starred);
     }
 
+    @PostMapping("/import")
+    @ResponseStatus(HttpStatus.CREATED)
+    public List<JobApplicationResponse> importAll(@Valid @RequestBody ImportRequest req) {
+        return service.importAll(req);
+    }
+
     @PostMapping("/bulk")
     public List<JobApplicationResponse> bulk(@Valid @RequestBody BulkRequest req) {
         return service.bulk(req);

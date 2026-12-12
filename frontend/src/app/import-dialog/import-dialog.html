@@ -1,0 +1,59 @@
+<dialog #dialog class="import" aria-labelledby="import-title" (cancel)="onCancel($event)">
+  @if (preview(); as p) {
+    <h2 id="import-title">Import from {{ fileName() || 'CSV' }}</h2>
+
+    @if (p.rows.length) {
+      <p class="summary">
+        <strong>{{ p.rows.length }}</strong> {{ p.rows.length === 1 ? 'job' : 'jobs' }} found
+        @if (duplicates()) { · {{ duplicates() }} already in your tracker }
+        @if (p.skipped.length) { · {{ p.skipped.length }} {{ p.skipped.length === 1 ? 'row' : 'rows' }} skipped }
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Company</th><th>Role</th><th>Status</th><th>Applied</th></tr></thead>
+          <tbody>
+            @for (r of p.rows.slice(0, SHOWN); track r.line) {
+              <tr [class.dup]="r.duplicate">
+                <td>{{ r.job.company }} @if (r.duplicate) { <span class="chip warn">duplicate</span> }</td>
+                <td>{{ r.job.role }}</td>
+                <td>{{ statusLabel(r.job.status) }}</td>
+                <td>{{ r.job.appliedOn ? (r.job.appliedOn | date: 'd MMM y') : '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (p.rows.length > SHOWN) {
+          <p class="muted more">…and {{ p.rows.length - SHOWN }} more</p>
+        }
+      </div>
+
+      @if (duplicates()) {
+        <label class="check">
+          <input type="checkbox" [checked]="includeDuplicates()"
+                 (change)="includeDuplicates.set($any($event.target).checked)" />
+          Import the {{ duplicates() }} {{ duplicates() === 1 ? 'duplicate' : 'duplicates' }} too
+        </label>
+      }
+    }
+
+    @if (p.skipped.length || warnings().length || p.ignoredColumns.length) {
+      <details class="notes" [open]="!p.rows.length">
+        <summary>Details</summary>
+        <ul>
+          @for (s of p.skipped; track s.line) { <li>Line {{ s.line }} skipped: {{ s.reason }}</li> }
+          @for (w of warnings(); track $index) { <li>{{ w }}</li> }
+          @if (p.ignoredColumns.length) { <li>Columns not used: {{ p.ignoredColumns.join(', ') }}</li> }
+        </ul>
+      </details>
+    }
+
+    <div class="actions">
+      <button type="button" class="ghost" [disabled]="busy()" (click)="closed.emit()">Cancel</button>
+      <button type="button" class="primary" [disabled]="busy() || !toImport().length"
+              (click)="confirmed.emit(toImport())">
+        {{ busy() ? 'Importing…' : 'Import ' + toImport().length + (toImport().length === 1 ? ' job' : ' jobs') }}
+      </button>
+    </div>
+  }
+</dialog>

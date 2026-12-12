@@ -522,4 +522,57 @@ describe('App', () => {
       expect(app.drawer()).toBe('details');
     });
   });
+
+  describe('CSV', () => {
+    it('previews a file, skips duplicates unless asked, and imports in one request', async () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup([{ id: 1, company: 'Acme', role: 'Dev', status: 'APPLIED' }]);
+      const app = fixture.componentInstance;
+
+      const csv = 'Company,Role,Status,Starred\nAcme,Dev,Applied,\nGlobex,SRE,Interview,yes\n';
+      const file = new File([csv], 'jobs.csv', { type: 'text/csv' });
+      await app.onImportFile({ target: { files: [file], value: 'jobs.csv' } } as unknown as Event);
+      fixture.detectChanges();
+
+      const dialog = (fixture.nativeElement as HTMLElement).querySelector('dialog.import')!;
+      expect(dialog.textContent).toContain('2 jobs found');
+      expect(dialog.textContent).toContain('1 already in your tracker');
+      const importButton = dialog.querySelector<HTMLButtonElement>('.actions button.primary')!;
+      expect(importButton.textContent).toContain('Import 1 job');
+
+      importButton.click();
+      const req = http.expectOne((r) => r.url.endsWith('/applications/import'));
+      expect(req.request.body.items).toEqual([
+        { job: expect.objectContaining({ company: 'Globex', role: 'SRE', status: 'INTERVIEW' }), starred: true },
+      ]);
+      req.flush([{ id: 2, company: 'Globex', role: 'SRE', status: 'INTERVIEW', starred: true }]);
+      expect(app.applications().map((a) => a.id)).toEqual([1, 2]);
+      expect(app.importPreview()).toBeNull();
+      expect(toastTexts()).toContain('Imported 1 job.');
+    });
+
+    it('downloads all jobs as a dated CSV file', () => {
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup([{ id: 1, company: 'Acme', role: 'Dev', status: 'APPLIED', starred: false }]);
+      const created: Blob[] = [];
+      const urlApi = URL as unknown as { createObjectURL?: unknown; revokeObjectURL?: unknown };
+      const saved = { create: urlApi.createObjectURL, revoke: urlApi.revokeObjectURL };
+      urlApi.createObjectURL = (b: Blob) => { created.push(b); return 'blob:test'; };
+      urlApi.revokeObjectURL = () => {};
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+        expect(this.download).toMatch(/^job-tracker-\d{4}-\d{2}-\d{2}\.csv$/);
+      });
+
+      fixture.componentInstance.exportCsv();
+      expect(click).toHaveBeenCalled();
+      expect(created[0].type).toContain('text/csv');
+      expect(toastTexts()).toContain('Exported 1 job.');
+
+      click.mockRestore();
+      urlApi.createObjectURL = saved.create;
+      urlApi.revokeObjectURL = saved.revoke;
+    });
+  });
 });

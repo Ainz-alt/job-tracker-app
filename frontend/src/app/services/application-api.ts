@@ -41,6 +41,11 @@ export class ApplicationApi {
     return this.http.post<JobApplication[]>(`${this.base}/bulk`, body);
   }
 
+  /** CSV import: all rows are saved, or none. */
+  importJobs(items: { job: NewApplication; starred: boolean }[]) {
+    return this.http.post<JobApplication[]>(`${this.base}/import`, { items });
+  }
+
   delete(id: number) {
     return this.http.delete<void>(`${this.base}/${id}`);
   }

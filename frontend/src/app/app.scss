@@ -93,6 +93,8 @@
   .hint { margin-left: auto; }
 }
 
+.data-actions { display: flex; gap: 0.25rem; }
+
 .star-mark, .star-toggle.on { color: #f59e0b; }
 .head-actions { display: flex; gap: 0.25rem; }
 
@@ -323,6 +325,7 @@
   .topbar { flex-wrap: wrap; }
   .search { order: 3; flex-basis: 100%; max-width: none; }
   .board-head .muted { display: none; }
+  .board-head { flex-wrap: wrap; }
 }
 
 @media (max-width: 640px) {
