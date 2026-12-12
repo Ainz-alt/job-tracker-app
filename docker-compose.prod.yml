@@ -1,0 +1,81 @@
+# Production: the whole app on one server.
+#   docker compose -f docker-compose.prod.yml --env-file .env up -d --build
+# Settings come from .env (copy .env.example). See DEPLOY.md.
+name: jobtracker
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: jobtracker
+      POSTGRES_USER: jobtracker
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobtracker -d jobtracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # No ports: only the backend and backup containers can reach it.
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/jobtracker
+      DATABASE_USER: jobtracker
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?set GOOGLE_CLIENT_ID in .env}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?set GOOGLE_CLIENT_SECRET in .env}
+      APP_BASE_URL: ${APP_BASE_URL:?set APP_BASE_URL in .env}
+      APP_ALLOWED_EMAILS: ${APP_ALLOWED_EMAILS:-}
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-Asia/Kolkata}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
+    volumes:
+      - gmail_tokens:/data/tokens
+    # No ports: Caddy forwards /api, /oauth2 and /login/oauth2 to it.
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?set SITE_ADDRESS in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data     # HTTPS certificates: keep, or Let's Encrypt rate limits bite
+      - caddy_config:/config
+
+  # Compressed pg_dump on start and every 24h into ./backups, keeping 14 days.
+  backup:
+    image: postgres:16
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: jobtracker
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: jobtracker
+      KEEP_DAYS: "14"
+      TZ: ${APP_TIME_ZONE:-Asia/Kolkata}
+    volumes:
+      - ./backups:/backups
+      - ./scripts:/scripts:ro
+    entrypoint: ["bash", "/scripts/backup.sh"]
+
+volumes:
+  pgdata:
+  gmail_tokens:
+  caddy_data:
+  caddy_config:

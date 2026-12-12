@@ -4,3 +4,6 @@ credentials.json
 
 # Database backups (contain your data): never commit
 backups/
+
+# Production settings (passwords, Google client secret)
+.env

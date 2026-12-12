@@ -26,6 +26,12 @@ In Google Cloud Console add these **Authorized redirect URIs**:
 
 Jobs saved before accounts existed are moved into the first account that signs in.
 
+## Host it
+
+[DEPLOY.md](DEPLOY.md) puts it online for free: Oracle Cloud Always Free server, DuckDNS name,
+automatic HTTPS with Caddy, daily backups. One command starts everything:
+`docker compose -f docker-compose.prod.yml up -d --build`.
+
 ## Save jobs from any site
 
 Open **+ Add application** and drag the **★ Save job** button at the bottom of the form to your
