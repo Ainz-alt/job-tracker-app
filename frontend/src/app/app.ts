@@ -2,6 +2,7 @@ import { DatePipe } from '@angular/common';
 import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { DomSanitizer } from '@angular/platform-browser';
 import { interval } from 'rxjs';
 import { CdkDragDrop, DragDropModule } from '@angular/cdk/drag-drop';
 import { ApplicationApi } from './services/application-api';
@@ -12,6 +13,7 @@ import {
 import { JobList } from './job-list/job-list';
 import { StatsView } from './stats-view/stats-view';
 import { UpNext } from './up-next/up-next';
+import { SAVE_PARAMS, bookmarkletHref, readSavedJob } from './save-job';
 import {
   AgendaItem, STATUSES, agenda, ago, daysSince, fromLocalInput, jobHref, needsFollowUp,
   readStored, statusLabel, toLocalInput, toRequest, writeStored,
@@ -58,6 +60,11 @@ export class App implements OnInit {
   notice = signal('');
   readonly gmailConnectUrl = this.api.gmailConnectUrl;
 
+  /** Drag-to-bookmarks "Save job" link; Angular would otherwise block a javascript: URL. */
+  readonly bookmarklet = inject(DomSanitizer).bypassSecurityTrustUrl(
+    bookmarkletHref(window.location.origin),
+  );
+
   /** Found in "you applied" emails; fields are edited in place before Add. */
   detected = signal<DetectedApplication[]>([]);
 
@@ -98,8 +105,14 @@ export class App implements OnInit {
 
   ngOnInit() {
     this.api.list().subscribe({
-      next: (data) => this.applications.set(data),
-      error: () => this.error.set('Could not load applications. Is the backend running?'),
+      next: (data) => {
+        this.applications.set(data);
+        this.openSavedJob();
+      },
+      error: () => {
+        this.error.set('Could not load applications. Is the backend running?');
+        this.openSavedJob();
+      },
     });
     this.loadEmailState();
     this.showOAuthResult();
@@ -400,6 +413,32 @@ export class App implements OnInit {
       }),
       error: () => {},
     });
+  }
+
+  /** Opened by the "Save job" bookmark: pre-fill Add, or show the job if it is already here. */
+  private openSavedJob() {
+    const url = new URL(window.location.href);
+    const saved = readSavedJob(url.searchParams);
+    if (!saved) return;
+    SAVE_PARAMS.forEach((k) => url.searchParams.delete(k));
+    window.history.replaceState(null, '', url.pathname + url.search);
+
+    const existing = saved.jobUrl ? this.applications().find((a) => a.jobUrl === saved.jobUrl) : undefined;
+    if (existing) {
+      this.openDetails(existing);
+      this.notice.set(`You already saved this job (${existing.company}).`);
+      return;
+    }
+    this.openAdd();
+    this.form = {
+      ...this.form,
+      status: 'WISHLIST',
+      company: saved.company,
+      role: saved.role,
+      jobUrl: saved.jobUrl,
+      location: saved.location,
+      notes: saved.notes,
+    };
   }
 
   /** Google sends the browser back to /?gmail=connected|denied|error after consent. */

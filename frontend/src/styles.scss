@@ -310,3 +310,24 @@ label {
     &.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
   }
 }
+
+/* "Save job" bookmarklet tip in the Add form. */
+.save-tip {
+  margin: 0.25rem 0 0;
+  padding: 0.75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  font-size: 0.8rem;
+  color: var(--text-muted);
+
+  .bookmarklet {
+    display: inline-block;
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: var(--primary);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: grab;
+  }
+}

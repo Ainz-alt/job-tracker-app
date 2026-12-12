@@ -335,4 +335,43 @@ describe('App', () => {
     fixture.detectChanges();
     expect(el.querySelector('.up-next')).toBeNull();
   });
+
+  describe('Save job bookmark', () => {
+    afterEach(() => window.history.replaceState(null, '', '/'));
+
+    function openWith(params: Record<string, string>, apps: Partial<JobApplication>[] = []) {
+      window.history.replaceState(null, '', '/?' + new URLSearchParams({ save: '1', ...params }));
+      const fixture = TestBed.createComponent(App);
+      fixture.detectChanges();
+      flushStartup(apps);
+      fixture.detectChanges();
+      return fixture;
+    }
+
+    it('opens a pre-filled Wishlist form and tidies the URL', () => {
+      const fixture = openWith({
+        url: 'https://jobs.test/42', title: 'Acme hiring Java Developer in Pune | LinkedIn', site: 'LinkedIn',
+      });
+      const app = fixture.componentInstance;
+      expect(app.drawer()).toBe('form');
+      expect(app.form).toEqual(expect.objectContaining({
+        status: 'WISHLIST', company: 'Acme', role: 'Java Developer', location: 'Pune',
+        jobUrl: 'https://jobs.test/42', notes: 'Saved from LinkedIn.',
+      }));
+      expect(window.location.search).toBe('');
+      expect((fixture.nativeElement as HTMLElement).querySelector('a.bookmarklet')?.getAttribute('href'))
+        .toMatch(/^javascript:/);
+    });
+
+    it('shows the existing job instead of adding it twice', () => {
+      const fixture = openWith({ url: 'https://jobs.test/42', title: 'x' }, [
+        { id: 5, company: 'Acme', role: 'Dev', status: 'WISHLIST', jobUrl: 'https://jobs.test/42' },
+      ]);
+      http.expectOne((r) => r.url.endsWith('/applications/5/history')).flush([]);
+      http.expectOne((r) => r.url.endsWith('/applications/5/replies')).flush([]);
+      const app = fixture.componentInstance;
+      expect(app.drawer()).toBe('details');
+      expect(app.notice()).toContain('already saved');
+    });
+  });
 });

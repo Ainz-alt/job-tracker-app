@@ -253,6 +253,14 @@
           @if (error()) {
             <p class="error" role="alert">{{ error() }}</p>
           }
+          @if (!editingId()) {
+            <p class="save-tip">
+              Save jobs straight from LinkedIn, Indeed, Naukri or any job page: drag
+              <a class="bookmarklet" [href]="bookmarklet" (click)="$event.preventDefault()"
+                 title="Drag this to your bookmarks bar">★ Save job</a>
+              to your bookmarks bar, then click it on a job posting.
+            </p>
+          }
         </div>
 
         <div class="drawer-foot">
