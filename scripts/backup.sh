@@ -7,10 +7,12 @@
 set -euo pipefail
 
 KEEP_DAYS="${KEEP_DAYS:-14}"
+# File name prefix, so backups of different databases in one folder stay apart.
+PREFIX="${BACKUP_PREFIX:-jobtracker}"
 DIR=/backups
 
 backup() {
-  local file="$DIR/jobtracker-$(date +%Y-%m-%d_%H%M%S).sql.gz"
+  local file="$DIR/$PREFIX-$(date +%Y-%m-%d_%H%M%S).sql.gz"
   if pg_dump --no-owner --clean --if-exists | gzip > "$file.tmp"; then
     mv "$file.tmp" "$file"
     echo "$(date -Is) backup written: $(basename "$file")"
@@ -19,7 +21,7 @@ backup() {
     echo "$(date -Is) BACKUP FAILED" >&2
     return 1
   fi
-  find "$DIR" -name 'jobtracker-*.sql.gz' -mtime +"$KEEP_DAYS" -print -delete \
+  find "$DIR" -name "$PREFIX-*.sql.gz" -mtime +"$KEEP_DAYS" -print -delete \
     | sed 's/^/removed old backup: /'
 }
 

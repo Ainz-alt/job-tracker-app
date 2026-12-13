@@ -24,6 +24,7 @@ services:
       PGDATABASE: jobtracker
       KEEP_DAYS: "14"
       TZ: Asia/Kolkata   # backup file names in local time
+      BACKUP_PREFIX: dev # the always-on setup (docker-compose.prod.yml) writes jobtracker-*
     volumes:
       - ./backups:/backups
       - ./scripts:/scripts:ro
